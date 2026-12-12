@@ -1,7 +1,6 @@
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth.middleware'
 import { requireOrgRole } from '../middleware/role.middleware'
-import { requireActiveOrgSubscription } from '../middleware/subscription.middleware'
 import {
   createSession,
   getActiveSession,
@@ -47,8 +46,8 @@ router.get('/:orgIdOrSlug/pending-collaborations', requireOrgRole(['head', 'sekr
 router.post('/:orgIdOrSlug/sessions/:sessionId/collaborate/accept', requireOrgRole(['head', 'sekretaris']), acceptCollaboration)
 router.post('/:orgIdOrSlug/sessions/:sessionId/collaborate/reject', requireOrgRole(['head', 'sekretaris']), rejectCollaboration)
 
-// Buka sesi absensi baru terjadwal (Head & Sekretaris - Wajib Langganan Aktif)
-router.post('/:orgIdOrSlug/sessions', requireOrgRole(['head', 'sekretaris']), requireActiveOrgSubscription, createSession)
+// Buka sesi absensi baru terjadwal (Freemium - fitur inti terbuka penuh)
+router.post('/:orgIdOrSlug/sessions', requireOrgRole(['head', 'sekretaris']), createSession)
 
 // Ambil daftar semua sesi absensi (Semua Anggota untuk keperluan filter riwayat - READ-ONLY BISA DIAKSES)
 router.get('/:orgIdOrSlug/sessions', requireOrgRole(['head', 'bendahara', 'sekretaris', 'member', 'auditor']), getSessions)
@@ -71,16 +70,16 @@ router.put('/:orgIdOrSlug/sessions/:sessionId/close', requireOrgRole(['head', 's
 // Hapus sesi absensi / agenda lampau/salah buat (Head, Vice Head & Sekretaris)
 router.delete('/:orgIdOrSlug/sessions/:sessionId', requireOrgRole(['head', 'vice_head', 'sekretaris']), deleteSession)
 
-// Manual Bulk Check-in (Untuk Head/Sekretaris/Delegasi - Wajib Langganan Aktif)
-router.post('/:orgIdOrSlug/sessions/:sessionId/manual-checkin', requireOrgRole(['head', 'sekretaris', 'member']), requireActiveOrgSubscription, manualBulkCheckIn)
+// Manual Bulk Check-in (Freemium - fitur inti terbuka penuh)
+router.post('/:orgIdOrSlug/sessions/:sessionId/manual-checkin', requireOrgRole(['head', 'sekretaris', 'member']), manualBulkCheckIn)
 
 
 // ========================
-// Member Check-in (Wajib Langganan Aktif)
+// Member Check-in
 // ========================
 
-// Check-in dengan PIN dan GPS (Semua Anggota - Wajib Langganan Aktif)
-router.post('/:orgIdOrSlug/scan', requireOrgRole(['head', 'bendahara', 'sekretaris', 'member']), requireActiveOrgSubscription, checkIn)
+// Check-in dengan PIN dan GPS (Semua Anggota)
+router.post('/:orgIdOrSlug/scan', requireOrgRole(['head', 'bendahara', 'sekretaris', 'member']), checkIn)
 
 
 // ========================
@@ -89,21 +88,21 @@ router.post('/:orgIdOrSlug/scan', requireOrgRole(['head', 'bendahara', 'sekretar
 import { getGuests, uploadGuests, deleteGuest, bulkDeleteGuests, scanGuestQR, getGuestStats, getGuestAnalytics } from '../controllers/attendance.controller'
 
 router.get('/:orgIdOrSlug/guests', requireOrgRole(['head', 'sekretaris', 'member']), getGuests)
-router.post('/:orgIdOrSlug/guests', requireOrgRole(['head', 'sekretaris']), requireActiveOrgSubscription, uploadGuests)
+router.post('/:orgIdOrSlug/guests', requireOrgRole(['head', 'sekretaris']), uploadGuests)
 router.delete('/:orgIdOrSlug/guests/:guestId', requireOrgRole(['head', 'sekretaris']), deleteGuest)
 router.post('/:orgIdOrSlug/guests/bulk-delete', requireOrgRole(['head', 'sekretaris']), bulkDeleteGuests)
 router.get('/:orgIdOrSlug/guests/analytics', requireOrgRole(['head', 'sekretaris', 'member']), getGuestAnalytics)
-router.post('/:orgIdOrSlug/sessions/:sessionId/guests/scan', requireOrgRole(['head', 'sekretaris']), requireActiveOrgSubscription, scanGuestQR)
-router.post('/:orgIdOrSlug/sessions/:sessionId/members/scan', requireOrgRole(['head', 'sekretaris']), requireActiveOrgSubscription, scanGuestQR)
-router.post('/:orgIdOrSlug/sessions/:sessionId/scan', requireOrgRole(['head', 'sekretaris']), requireActiveOrgSubscription, scanGuestQR)
+router.post('/:orgIdOrSlug/sessions/:sessionId/guests/scan', requireOrgRole(['head', 'sekretaris']), scanGuestQR)
+router.post('/:orgIdOrSlug/sessions/:sessionId/members/scan', requireOrgRole(['head', 'sekretaris']), scanGuestQR)
+router.post('/:orgIdOrSlug/sessions/:sessionId/scan', requireOrgRole(['head', 'sekretaris']), scanGuestQR)
 router.get('/:orgIdOrSlug/sessions/:sessionId/guests/stats', requireOrgRole(['head', 'sekretaris', 'member']), getGuestStats)
 
 // ========================
 // NFC Attendance & Kiosk Tap
 // ========================
-router.post('/:orgIdOrSlug/nfc/link', requireOrgRole(['head', 'sekretaris']), requireActiveOrgSubscription, linkNfcCard)
-router.post('/:orgIdOrSlug/nfc/unlink', requireOrgRole(['head', 'sekretaris']), requireActiveOrgSubscription, unlinkNfcCard)
-router.post('/:orgIdOrSlug/nfc/tap', requireOrgRole(['head', 'sekretaris', 'member']), requireActiveOrgSubscription, processNfcTap)
+router.post('/:orgIdOrSlug/nfc/link', requireOrgRole(['head', 'sekretaris']), linkNfcCard)
+router.post('/:orgIdOrSlug/nfc/unlink', requireOrgRole(['head', 'sekretaris']), unlinkNfcCard)
+router.post('/:orgIdOrSlug/nfc/tap', requireOrgRole(['head', 'sekretaris', 'member']), processNfcTap)
 router.get('/:orgIdOrSlug/nfc/kiosk-info', requireOrgRole(['head', 'sekretaris', 'member', 'auditor']), getNfcKioskInfo)
 
 
@@ -132,7 +131,7 @@ router.put('/:orgIdOrSlug/attendance/:attendanceId/validate', requireOrgRole(['h
 // ========================
 // AI Analysis
 // ========================
-router.post('/:orgIdOrSlug/ai-insight', requireOrgRole(['head', 'vice_head', 'sekretaris']), requireActiveOrgSubscription, generateAttendanceInsight)
-router.post('/:orgIdOrSlug/validate-proof', requireOrgRole(['head', 'vice_head', 'sekretaris']), requireActiveOrgSubscription, validateProofWithAI)
+router.post('/:orgIdOrSlug/ai-insight', requireOrgRole(['head', 'vice_head', 'sekretaris']), generateAttendanceInsight)
+router.post('/:orgIdOrSlug/validate-proof', requireOrgRole(['head', 'vice_head', 'sekretaris']), validateProofWithAI)
 
 export default router

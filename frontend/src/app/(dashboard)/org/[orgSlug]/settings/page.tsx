@@ -50,8 +50,9 @@ import { useConfirm } from '@/components/ui/ConfirmDialog'
 import SpotlightTour, { TourStep } from '@/components/ui/SpotlightTour'
 import { QRCodeSVG } from 'qrcode.react'
 import SchoolWhatsAppConnector from '@/components/school/SchoolWhatsAppConnector'
+import { WorkspaceQuotaSection } from '@/components/billing/WorkspaceQuotaSection'
 
-type ViewType = 'main' | 'profile' | 'security' | 'org_profile' | 'switcher' | 'about' | 'org_custom_fields' | 'member_custom_data' | 'org_family' | 'my_qr'
+type ViewType = 'main' | 'profile' | 'security' | 'org_profile' | 'switcher' | 'about' | 'org_custom_fields' | 'member_custom_data' | 'org_family' | 'org_quota' | 'my_qr'
 
 export default function OrgSettingsPage() {
   const confirm = useConfirm()
@@ -149,6 +150,12 @@ export default function OrgSettingsPage() {
       }
     }
   }
+
+  useEffect(() => {
+    const mainContainer = document.querySelector('[data-scroll-container="main"]') as HTMLElement | null
+    if (mainContainer) mainContainer.scrollTop = 0
+    window.scrollTo(0, 0)
+  }, [activeView])
 
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
@@ -603,11 +610,19 @@ export default function OrgSettingsPage() {
             {activeView === 'org_custom_fields' && 'Data Tambahan Organisasi'}
             {activeView === 'member_custom_data' && 'Data Anda (Organisasi)'}
             {activeView === 'org_family' && 'Keluarga & Tautan Cabang'}
+            {activeView === 'org_quota' && 'Kuota, Add-on & In-Bio Link'}
             {activeView === 'my_qr' && 'Kartu Presensi Digital'}
           </h1>
         </header>
 
         <div className="p-4 sm:p-6 max-w-2xl mx-auto">
+          {activeView === 'org_quota' && (
+            <WorkspaceQuotaSection
+              orgSlug={orgSlug}
+              canPurchase={['head', 'vice_head', 'bendahara'].includes(currentUserRole)}
+            />
+          )}
+
           {activeView === 'my_qr' && (
             <div className="space-y-6 flex flex-col items-center">
               {/* Digital Pass Card */}
@@ -1273,35 +1288,21 @@ export default function OrgSettingsPage() {
                           </div>
                         </div>
 
-                        {familyData?.has_family_subscription ? (
-                          <div>
-                            <p className="text-xs text-slate-600 mb-4">
-                              Akun Anda memiliki paket aktif untuk mengelola keluarga organisasi. Klik di bawah untuk mulai menghasilkan kode tautan.
-                            </p>
-                            {isLeader && (
-                              <button
-                                onClick={handleGenerateFamilyCode}
-                                disabled={saving}
-                                className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
-                              >
-                                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Network className="w-4 h-4" />}
-                                <span>Buat Kode Tautan Keluarga</span>
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                            <p className="text-xs text-slate-600 leading-relaxed">
-                              Fitur Organisasi Induk memerlukan paket langganan <strong>KitaAtur Family</strong> (1 Induk + Cabang Unlimited, seluruh cabang bebas biaya langganan tambahan).
-                            </p>
-                            <Link
-                              href="/upgrade"
-                              className="inline-flex items-center justify-center w-full py-2.5 bg-[#0087FF] hover:bg-[#0077E6] text-white text-xs font-bold rounded-xl transition-colors shadow-sm"
+                        <div>
+                          <p className="text-xs text-slate-600 mb-4">
+                            Paket Freemium menyertakan <strong>3 slot Fam Link gratis</strong> untuk menautkan cabang organisasi. Klik di bawah untuk menghasilkan kode tautan keluarga.
+                          </p>
+                          {isLeader && (
+                            <button
+                              onClick={handleGenerateFamilyCode}
+                              disabled={saving}
+                              className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
                             >
-                              Tingkatkan ke Paket KitaAtur Family
-                            </Link>
-                          </div>
-                        )}
+                              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Network className="w-4 h-4" />}
+                              <span>Buat Kode Tautan Keluarga</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}
@@ -1708,6 +1709,22 @@ export default function OrgSettingsPage() {
                   <ChevronRight size={16} weight="bold" className="text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
                 </Link>
               )}
+
+              <button
+                onClick={() => navigateToView('org_quota')}
+                className="w-full flex items-center justify-between px-4 py-3.5 sm:py-4 hover:bg-slate-50/80 active:bg-slate-100 transition-colors group text-left"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-[#0087FF] shrink-0">
+                    <Settings2 size={18} weight="duotone" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-sm sm:text-base font-semibold text-slate-800 block truncate">Kuota, Add-on & In-Bio Link</span>
+                    <span className="text-[11px] text-slate-400 block truncate">Pantau kuota member, storage 50 MB, Fam Link & beli add-on</span>
+                  </div>
+                </div>
+                <ChevronRight size={16} weight="bold" className="text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
+              </button>
 
               <button 
                 data-tour="tour-settings-family" 

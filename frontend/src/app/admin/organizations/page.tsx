@@ -420,7 +420,7 @@ export default function AdminOrgsPage() {
                     }/org/${org.slug}/${isSchool ? 'executive' : 'dashboard'}`} 
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={isSchool ? "God Mode: Masuk Dasbor Eksekutif" : "God Mode: Masuk Dasbor"} 
+                    title={isSchool ? "Masuk Dasbor Eksekutif (Admin)" : "Masuk Dasbor Organisasi (Admin)"} 
                     className="p-2.5 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors flex items-center justify-center"
                   >
                     <ArrowRight className="w-4 h-4" />
@@ -479,7 +479,7 @@ export default function AdminOrgsPage() {
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
             {/* Header */}
-            <div className="p-6 bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border-b border-purple-100 flex items-center justify-between">
+            <div className="p-6 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-md shadow-purple-600/20">
                   <GraduationCap className="w-6 h-6" />
@@ -657,7 +657,7 @@ export default function AdminOrgsPage() {
       {createSchoolModal.isOpen && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border-b border-purple-100 flex items-center justify-between">
+            <div className="p-6 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-md shadow-purple-600/20">
                   <GraduationCap className="w-5 h-5" />

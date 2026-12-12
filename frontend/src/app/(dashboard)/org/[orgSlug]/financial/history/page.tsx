@@ -32,6 +32,7 @@ export default function FinancialHistoryPage() {
   const [filterMonth, setFilterMonth] = useState<string>('all')
   const [filterType, setFilterType] = useState<string>('all')
   const [filterCategory, setFilterCategory] = useState<string>('all')
+  const [filterSource, setFilterSource] = useState<string>('all')
 
   const formatRupiah = (value: number | string) => {
     const num = typeof value === 'string' ? parseFloat(value) : value
@@ -123,7 +124,9 @@ export default function FinancialHistoryPage() {
       record.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       record.category.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesCategory = filterCategory === 'all' || record.category === filterCategory
-    return matchesSearch && matchesCategory
+    const recordSource = record.source === 'qris' ? 'qris' : 'manual'
+    const matchesSource = filterSource === 'all' || recordSource === filterSource
+    return matchesSearch && matchesCategory && matchesSource
   })
 
   const formatMonth = (monthStr: string) => {
@@ -181,7 +184,7 @@ export default function FinancialHistoryPage() {
             />
           </div>
           
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 w-full">
             <CustomSelect
               value={filterMonth}
               onChange={(value) => {
@@ -216,6 +219,16 @@ export default function FinancialHistoryPage() {
               ]}
               className="w-full"
             />
+            <CustomSelect
+              value={filterSource}
+              onChange={(value) => setFilterSource(value)}
+              options={[
+                { label: 'Semua Sumber', value: 'all' },
+                { label: 'QRIS KitaPay', value: 'qris' },
+                { label: 'Catat Manual', value: 'manual' }
+              ]}
+              className="w-full"
+            />
           </div>
         </div>
 
@@ -232,8 +245,17 @@ export default function FinancialHistoryPage() {
                     {record.type === 'income' ? <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6" /> : <TrendingDown className="w-5 h-5 sm:w-6 sm:h-6" />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-0.5 sm:mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-0.5 sm:mb-1">
                       <span className="font-bold text-slate-900 text-sm sm:text-base truncate block">{record.category}</span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                          record.source === 'qris'
+                            ? 'bg-blue-50 text-[#0087FF]'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {record.source === 'qris' ? 'QRIS KitaPay' : 'Catat Manual'}
+                      </span>
                     </div>
                     <p className="text-xs sm:text-sm text-slate-500 truncate block w-full">{record.description || 'Tanpa keterangan'}</p>
                   </div>
@@ -256,7 +278,7 @@ export default function FinancialHistoryPage() {
                     <a href={`/invoice/${record.id}`} className="text-slate-400 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 p-1.5 rounded-lg transition" title="Kwitansi Digital">
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-receipt"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>
                     </a>
-                    {isEditor && (
+                    {isEditor && record.source !== 'qris' && (
                       <button onClick={() => handleDeleteRecord(record.id)} className="text-slate-400 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 p-1.5 rounded-lg transition" title="Hapus Transaksi">
                         <Trash2 className="w-4 h-4" />
                       </button>

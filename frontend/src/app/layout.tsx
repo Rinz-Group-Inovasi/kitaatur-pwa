@@ -8,33 +8,43 @@ import { SplashScreen } from '@/components/ui/SplashScreen';
 import { cookies } from 'next/headers';
 
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://kitatur.rinzgroup.web.id';
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://kitatur.rinzgroup.web.id'),
-  title: "KitaAtur - Presensi & Keuangan Organisasi",
-  description: "Platform SaaS Manajemen Presensi QR dan Arus Kas Organisasi Terintegrasi",
-  keywords: ["kitaatur", "presensi online", "manajemen keuangan", "organisasi", "sistem kas", "presensi qr"],
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "KitaAtur - Urus Organisasi Jadi Lebih Sat-Set & Beres",
+    template: "%s | KitaAtur",
+  },
+  description: "KitaAtur adalah aplikasi manajemen organisasi gratis Rp 0 untuk presensi QR, bayar kas via QRIS, inventaris barang, laporan kegiatan, dan arsip surat.",
+  keywords: ["kitaatur", "presensi qr", "uang kas organisasi", "bayar kas qris", "manajemen organisasi", "aplikasi ekskul", "inventaris organisasi"],
   authors: [{ name: "RinzGroup" }],
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-snippet': -1,
+      'max-image-preview': 'large',
+      'max-video-preview': -1,
+    },
+  },
   openGraph: {
-    title: "KitaAtur - Presensi & Keuangan Organisasi",
-    description: "Platform SaaS Manajemen Presensi QR dan Arus Kas Organisasi Terintegrasi",
-    url: "https://kitatur.rinzgroup.web.id",
+    title: "KitaAtur - Urus Organisasi Jadi Lebih Sat-Set & Beres",
+    description: "Semua fitur inti gratis Rp 0. Presensi QR, bayar kas via QRIS di aplikasi, inventaris barang, laporan kegiatan, hingga arsip surat dalam satu aplikasi.",
+    url: SITE_URL,
     siteName: "KitaAtur",
-    images: [
-      {
-        url: "/images/mockups/KitaAturMockNew (5).png",
-        width: 1080,
-        height: 2340,
-        alt: "KitaAtur App Mockup",
-      },
-    ],
     locale: "id_ID",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "KitaAtur - Presensi & Keuangan Organisasi",
-    description: "Platform SaaS Manajemen Presensi QR dan Arus Kas Organisasi Terintegrasi",
-    images: ["/images/mockups/KitaAturMockNew (5).png"],
+    title: "KitaAtur - Urus Organisasi Jadi Lebih Sat-Set & Beres",
+    description: "Semua fitur inti gratis Rp 0. Presensi QR, bayar kas via QRIS di aplikasi, inventaris barang, laporan kegiatan, hingga arsip surat.",
   },
   manifest: '/manifest.json',
   icons: {
@@ -52,11 +62,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0ea5e9',
+  themeColor: '#0087FF',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 export default function RootLayout({
@@ -81,6 +89,35 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="KitaAtur" />
         <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify([
+              {
+                '@context': 'https://schema.org',
+                '@type': 'WebSite',
+                name: 'KitaAtur',
+                alternateName: 'KitaAtur App',
+                url: SITE_URL,
+              },
+              {
+                '@context': 'https://schema.org',
+                '@type': 'SoftwareApplication',
+                name: 'KitaAtur',
+                applicationCategory: 'BusinessApplication',
+                operatingSystem: 'Web, Android, Windows',
+                description:
+                  'Aplikasi manajemen organisasi gratis Rp 0 untuk presensi QR, bayar kas via QRIS, inventaris barang, laporan kegiatan, dan arsip surat.',
+                url: SITE_URL,
+                offers: {
+                  '@type': 'Offer',
+                  price: '0',
+                  priceCurrency: 'IDR',
+                },
+              },
+            ]),
+          }}
+        />
       </head>
       <body className="font-sans antialiased" suppressHydrationWarning>
         <SplashScreen hasSeenSplash={!!splashShown}>

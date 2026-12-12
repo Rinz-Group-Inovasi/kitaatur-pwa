@@ -18,9 +18,12 @@ import {
   Plus, 
   DownloadSimple as Download,
   Compass,
-  CalendarBlank as Calendar
+  CalendarBlank as Calendar,
+  QrCode,
+  Bank
 } from '@phosphor-icons/react'
 import { SpotlightTour, type TourStep } from '@/components/ui/SpotlightTour'
+import { DuesQrisPayModal } from '@/components/financial/DuesQrisPayModal'
 
 interface Member {
   id: string
@@ -88,6 +91,8 @@ export default function OrgDuesCollectionPage() {
   })
   const [processing, setProcessing] = useState<string | null>(null)
   const [activeModalTab, setActiveModalTab] = useState<'bayar' | 'rincian'>('rincian')
+  const [showQrisModal, setShowQrisModal] = useState(false)
+  const [kasQrisEnabled, setKasQrisEnabled] = useState<boolean>(false)
 
   // Spotlight Walkthrough Tour
   const [showTour, setShowTour] = useState(false)
@@ -163,6 +168,10 @@ export default function OrgDuesCollectionPage() {
         return
       }
       await fetchData(membersRes.data)
+      api
+        .get(`/org-financial/${orgSlug}/kas-digital`)
+        .then((res) => setKasQrisEnabled(Boolean(res.data?.activation?.enabled)))
+        .catch(() => {})
     } catch (err) {
       console.error('Error fetching role:', err)
       setLoading(false)
@@ -629,7 +638,67 @@ export default function OrgDuesCollectionPage() {
       </header>
 
       <main className="max-w-3xl mx-auto p-4 md:p-6 space-y-6">
-        
+        {/* In-App QRIS Kas & Tarik Dana Bar */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Bayar Kas Sat-Set via QRIS</h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              {kasQrisEnabled
+                ? 'Tinggal scan QRIS di aplikasi, uang kas langsung masuk utuh dan kecatat otomatis di buku kas.'
+                : 'Fitur bayar kas pakai QRIS perlu diaktifin Bendahara dulu beserta persetujuan ketentuannya.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {kasQrisEnabled ? (
+              <button
+                type="button"
+                onClick={() => setShowQrisModal(true)}
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 bg-[#0087FF] hover:bg-[#006BD1] text-white text-xs font-semibold rounded-xl transition-colors"
+              >
+                <QrCode size={18} weight="bold" aria-hidden="true" />
+                <span>Bayar Kas via QRIS</span>
+              </button>
+            ) : currentUserRole === 'bendahara' ? (
+              <Link
+                href={`/org/${orgSlug}/financial/qris-activate`}
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 bg-[#0087FF] hover:bg-[#006BD1] text-white text-xs font-semibold rounded-xl transition-colors"
+              >
+                <QrCode size={18} weight="bold" aria-hidden="true" />
+                <span>Aktifkan Kas QRIS</span>
+              </Link>
+            ) : (
+              <span className="min-h-[44px] inline-flex items-center px-3.5 py-2 bg-slate-100 text-slate-600 text-xs font-semibold rounded-xl">
+                Menunggu Aktivasi Bendahara
+              </span>
+            )}
+            <Link
+              href={`/org/${orgSlug}/financial/withdraw`}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
+            >
+              <Bank size={18} weight="bold" aria-hidden="true" />
+              <span>{currentUserRole === 'bendahara' ? 'Tarik Dana Kas' : 'Kas Digital'}</span>
+            </Link>
+            {kasQrisEnabled && currentUserRole === 'bendahara' && (
+              <Link
+                href={`/org/${orgSlug}/financial/qris-activate`}
+                className="min-h-[44px] inline-flex items-center px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
+              >
+                Atur QRIS
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <DuesQrisPayModal
+          isOpen={showQrisModal}
+          onClose={() => setShowQrisModal(false)}
+          orgSlug={orgSlug}
+          defaultAmount={targetAmount > 0 ? targetAmount : presets[0] || 10000}
+          presets={presets}
+          defaultPeriod={month}
+          onPaidSuccess={() => checkRoleAndLoad()}
+        />
+
         {/* Search & Tabs */}
         <div className="space-y-4">
           <div className="relative">

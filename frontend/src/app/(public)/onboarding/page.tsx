@@ -44,7 +44,7 @@ export default function OnboardingPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!fullName.trim()) {
-      toast.error('Nama lengkap wajib diisi')
+      toast.error('Isi nama lengkapmu dulu ya.')
       return
     }
 
@@ -54,11 +54,11 @@ export default function OnboardingPage() {
         full_name: fullName,
         avatar_url: avatarUrl || null
       })
-      toast.success('Profil berhasil disimpan!')
+      toast.success('Sip, profilmu udah kesimpan!')
       router.push('/personal/dashboard')
     } catch (error) {
       console.error('Error saving profile:', error)
-      toast.error('Gagal menyimpan profil')
+      toast.error('Waduh, gagal nyimpan profil. Coba lagi bentar ya.')
       setSaving(false)
     }
   }
@@ -89,8 +89,8 @@ export default function OnboardingPage() {
           <div className="w-16 h-16 bg-[#0087FF] rounded-2xl flex items-center justify-center mx-auto mb-4 text-white font-bold text-2xl shadow-lg shadow-blue-500/30">
             K
           </div>
-          <h1 className="text-2xl font-black text-slate-800 tracking-tight">Lengkapi Profil</h1>
-          <p className="text-slate-500 text-sm mt-2">Mari saling mengenal sebelum Anda mulai menggunakan KitaAtur.</p>
+          <h1 className="text-2xl font-black text-slate-800 tracking-tight">Kenalan Dulu Yuk!</h1>
+          <p className="text-slate-500 text-sm mt-2">Isi nama dan fotomu dulu biar pengurus lain gampang ngenalin kamu.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -111,7 +111,7 @@ export default function OnboardingPage() {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all"
-              placeholder="Masukkan nama lengkap Anda"
+              placeholder="Tulis nama lengkapmu di sini"
               required
             />
           </div>
@@ -124,7 +124,7 @@ export default function OnboardingPage() {
             {saving ? (
               <Loader2 className="w-5 h-5 animate-spin" />
             ) : (
-              "Simpan & Lanjutkan"
+              "Simpan & Lanjut"
             )}
           </button>
         </form>

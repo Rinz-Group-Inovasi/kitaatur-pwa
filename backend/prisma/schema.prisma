@@ -37,6 +37,12 @@ model profiles {
   subscriptions                                            subscriptions[]
   trial_claims                                             trial_claims?
   student_violations_reported                              student_violations[]
+  addon_transactions                                       addon_transactions[]
+  workspace_files                                          workspace_files[]
+  dues_payments_member                                     dues_payments[]        @relation("DuesPaymentMember")
+  dues_payments_initiator                                  dues_payments[]        @relation("DuesPaymentInitiator")
+  org_withdrawals                                          org_withdrawals[]
+  org_kas_qris_consent_logs                                org_kas_qris_consent_logs[]
 
   @@schema("public")
 }
@@ -76,7 +82,15 @@ model organizations {
   school_links_as_linked school_linked_orgs[]   @relation("SchoolChild")
   student_violations     student_violations[]
   school_whatsapp_sessions school_whatsapp_sessions?
-  owner                profiles?              @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workspace_quota          workspace_quotas?
+  addon_transactions       addon_transactions[]
+  workspace_files          workspace_files[]
+  workspace_in_bio         workspace_in_bio?
+  dues_payments            dues_payments[]
+  org_withdrawals          org_withdrawals[]
+  kas_qris_enabled         Boolean                     @default(false)
+  org_kas_qris_consent_logs org_kas_qris_consent_logs[]
+  owner                    profiles?              @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@schema("public")
 }
@@ -122,6 +136,7 @@ model financial_records {
   created_by                                      String?        @db.Uuid
   created_at                                      DateTime       @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
   profile_id                                      String?        @db.Uuid
+  source                                          String         @default("manual")
   profile                                         profiles?      @relation(fields: [profile_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   profiles_financial_records_created_byToprofiles profiles?      @relation("financial_records_created_byToprofiles", fields: [created_by], references: [id], onUpdate: NoAction, map: "organization_financials_created_by_fkey")
   organization                                    organizations? @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "organization_financials_org_id_fkey")
@@ -129,6 +144,7 @@ model financial_records {
   @@index([organization_id, transaction_date(sort: Desc)], map: "idx_financial_records_org_date")
   @@index([profile_id, transaction_date(sort: Desc)], map: "idx_financial_records_profile")
   @@index([organization_id, category], map: "idx_financial_records_category")
+  @@index([organization_id, source], map: "idx_financial_records_org_source")
   @@schema("public")
 }
 
@@ -1168,5 +1184,157 @@ model school_whatsapp_sessions {
   organization    organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade)
 
   @@index([organization_id], map: "idx_school_whatsapp_sessions_org")
+  @@schema("public")
+}
+
+model workspace_quotas {
+  organization_id       String        @id @db.Uuid
+  extra_member_slots    Int           @default(0)
+  extra_storage_bytes   BigInt        @default(0)
+  media_storage_bytes   BigInt        @default(0)
+  data_storage_bytes    BigInt        @default(0)
+  extra_fam_link_slots  Int           @default(0)
+  in_bio_expires_at     DateTime?     @db.Timestamptz(6)
+  in_bio_grace_until    DateTime?     @db.Timestamptz(6)
+  is_unlimited_override Boolean       @default(false)
+  created_at            DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  updated_at            DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @updatedAt @db.Timestamptz(6)
+  organization          organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("public")
+}
+
+model addon_transactions {
+  id                     String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id        String        @db.Uuid
+  purchased_by           String        @db.Uuid
+  addon_type             String        @db.VarChar(40)
+  quantity               Int           @default(1)
+  unit_price             Decimal       @db.Decimal(15, 2)
+  original_amount        Decimal       @db.Decimal(15, 2)
+  voucher_code           String?       @db.VarChar(50)
+  discount_amount        Decimal       @default(0) @db.Decimal(15, 2)
+  ppn_amount             Decimal       @default(0) @db.Decimal(15, 2)
+  payment_fee            Decimal       @default(0) @db.Decimal(15, 2)
+  amount_paid            Decimal       @db.Decimal(15, 2)
+  status                 String        @default("unpaid") @db.VarChar(20)
+  kitapay_transaction_id String?       @unique
+  external_id            String        @unique
+  payment_url            String?
+  applied_at             DateTime?     @db.Timestamptz(6)
+  payment_expires_at     DateTime?     @db.Timestamptz(6)
+  entitlement_expires_at DateTime?     @db.Timestamptz(6)
+  created_at             DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  updated_at             DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @updatedAt @db.Timestamptz(6)
+  organization           organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  purchaser              profiles      @relation(fields: [purchased_by], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([organization_id, created_at(sort: Desc)], map: "idx_addon_tx_org_created")
+  @@index([status, created_at], map: "idx_addon_tx_status_created")
+  @@schema("public")
+}
+
+model workspace_files {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id  String        @db.Uuid
+  uploaded_by      String?       @db.Uuid
+  module           String        @db.VarChar(40)
+  entity_id        String?       @db.Uuid
+  storage_provider String        @default("cloudinary") @db.VarChar(30)
+  storage_key      String
+  file_url         String
+  file_size_bytes  BigInt
+  mime_type        String?       @db.VarChar(100)
+  created_at       DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  organization     organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  uploader         profiles?     @relation(fields: [uploaded_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([organization_id, created_at(sort: Desc)], map: "idx_workspace_files_org_created")
+  @@index([organization_id, module, entity_id], map: "idx_workspace_files_org_module_entity")
+  @@schema("public")
+}
+
+model workspace_in_bio {
+  organization_id String        @id @db.Uuid
+  custom_slug     String        @unique @db.VarChar(80)
+  display_title   String?       @db.VarChar(150)
+  bio_description String?
+  links           Json          @default("[]")
+  theme_config    Json?
+  is_published    Boolean       @default(false)
+  created_at      DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  updated_at      DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @updatedAt @db.Timestamptz(6)
+  organization    organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("public")
+}
+
+model dues_payments {
+  id                     String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id        String        @db.Uuid
+  profile_id             String        @db.Uuid
+  initiated_by           String        @db.Uuid
+  amount                 Decimal       @db.Decimal(15, 2)
+  payment_fee            Decimal       @default(0) @db.Decimal(15, 2)
+  total_paid             Decimal       @db.Decimal(15, 2)
+  period_label           String        @default("Iuran Kas") @db.VarChar(100)
+  description            String?
+  status                 String        @default("unpaid") @db.VarChar(20)
+  kitapay_transaction_id String?       @unique
+  external_id            String        @unique
+  payment_url            String?
+  financial_record_id    String?       @db.Uuid
+  paid_at                DateTime?     @db.Timestamptz(6)
+  payment_expires_at     DateTime?     @db.Timestamptz(6)
+  created_at             DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  updated_at             DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @updatedAt @db.Timestamptz(6)
+  organization           organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  member                 profiles      @relation("DuesPaymentMember", fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  initiator              profiles      @relation("DuesPaymentInitiator", fields: [initiated_by], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([organization_id, created_at(sort: Desc)], map: "idx_dues_payments_org_created")
+  @@index([organization_id, status, paid_at], map: "idx_dues_payments_org_status_paid")
+  @@schema("public")
+}
+
+model org_withdrawals {
+  id                 String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id    String        @db.Uuid
+  requested_by       String        @db.Uuid
+  amount             Decimal       @db.Decimal(15, 2)
+  fee                Decimal       @default(0) @db.Decimal(15, 2)
+  net_amount         Decimal       @db.Decimal(15, 2)
+  bank_code          String        @db.VarChar(30)
+  account_number     String        @db.VarChar(60)
+  account_name       String        @db.VarChar(150)
+  payout_type        String        @default("INSTANT_PAID") @db.VarChar(30)
+  status             String        @default("PENDING") @db.VarChar(20)
+  kitapay_request_id String?       @unique
+  proof_url          String?
+  notes              String?
+  created_at         DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  updated_at         DateTime      @default(dbgenerated("timezone('utc'::text, now())")) @updatedAt @db.Timestamptz(6)
+  organization       organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  requester          profiles      @relation(fields: [requested_by], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([organization_id, created_at(sort: Desc)], map: "idx_org_withdrawals_org_created")
+  @@index([organization_id, status], map: "idx_org_withdrawals_org_status")
+  @@schema("public")
+}
+
+model org_kas_qris_consent_logs {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id String        @db.Uuid
+  accepted_by     String        @db.Uuid
+  accepted_role   String
+  terms_version   String
+  terms_summary   Json          @default("{}")
+  ip_address      String?
+  user_agent      String?
+  accepted_at     DateTime      @default(now()) @db.Timestamptz(6)
+  organization    organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  accepter        profiles      @relation(fields: [accepted_by], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([organization_id, accepted_at(sort: Desc)], map: "idx_org_kas_qris_consent_org_time")
   @@schema("public")
 }

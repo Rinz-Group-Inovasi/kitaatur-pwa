@@ -28,7 +28,7 @@ export default function CreateOrganizationPage() {
       const res = await api.post('/org/create', { name, slug })
       router.push(`/org/${res.data.slug}/dashboard`)
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Gagal membuat organisasi')
+      setError(err.response?.data?.error || 'Waduh, gagal bikin organisasi. Coba lagi bentar ya.')
       setLoading(false)
     }
   }
@@ -50,8 +50,8 @@ export default function CreateOrganizationPage() {
           <Building2 className="w-10 h-10 stroke-[2.5px]" />
         </div>
 
-        <h1 className="text-3xl md:text-4xl font-black tracking-tight mb-3">Buat Organisasi</h1>
-        <p className="text-slate-500 text-base mb-10">Pusat kontrol untuk mengelola kas, tagihan, dan presensi anggota komunitas Anda.</p>
+        <h1 className="text-3xl md:text-4xl font-black tracking-tight mb-3">Bikin Ruang Organisasi</h1>
+        <p className="text-slate-500 text-base mb-10">Satu tempat buat ngatur kas, tagihan QRIS, dan presensi anggota biar gak ribet.</p>
 
         <form onSubmit={handleSubmit} className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100">
           
@@ -93,21 +93,15 @@ export default function CreateOrganizationPage() {
             {error && (
               <div className="text-rose-600 bg-rose-50 border border-rose-200 px-4 py-3.5 rounded-2xl text-sm font-medium space-y-2">
                 <p>{error}</p>
-                {error.toLowerCase().includes('berlangganan') && (
-                  <div className="pt-2 border-t border-rose-100">
-                    <Link
-                      href="/promo/trial"
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0087FF] hover:underline"
-                    >
-                      Coba gratis KitaAtur Plus selama 7 hari sekarang &rarr;
-                    </Link>
-                  </div>
-                )}
               </div>
             )}
 
             <ul className="space-y-3 py-4">
-              {['Penyimpanan data terenkripsi', 'Sistem presensi QR siap pakai', 'Laporan keuangan transparan'].map((feature, i) => (
+              {[
+                'Gratis Rp 0: semua fitur inti langsung kebuka (Presensi, Kas QRIS, Inventaris, Surat)',
+                'Kuota awal: 30 Member, 50 MB Penyimpanan, dan 3 Fam Link',
+                'Bisa bikin sampai 2 workspace gratis sebagai Ketua/Pembuat (gabung workspace lain bebas)'
+              ].map((feature, i) => (
                 <li key={i} className="flex items-center gap-3 text-slate-600 font-medium text-sm">
                   <CheckCircle2 className="w-5 h-5 text-emerald-500 flex-shrink-0" />
                   {feature}
@@ -120,7 +114,7 @@ export default function CreateOrganizationPage() {
               disabled={loading || !name || !slug}
               className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold rounded-2xl shadow-lg shadow-emerald-500/30 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
             >
-              {loading ? 'Menyiapkan...' : 'Buat Organisasi Sekarang'}
+              {loading ? 'Lagi nyiapin ruangmu...' : 'Yuk, Bikin Organisasi'}
             </button>
           </div>
         </form>

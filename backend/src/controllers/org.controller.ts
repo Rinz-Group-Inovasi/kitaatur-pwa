@@ -4,6 +4,14 @@ import { sendPushNotification } from './notification.controller'
 import { supabaseAdmin } from '../config/supabaseAdmin'
 import { org_member_role, Prisma } from '@prisma/client'
 import { clearSubCache } from '../middleware/subscription.middleware'
+import {
+  QUOTA_DEFAULTS,
+  assertFamLinkQuota,
+  assertMemberQuota,
+  ensureWorkspaceQuota,
+  getWorkspaceQuotaSummary,
+  sendQuotaErrorIfApplicable
+} from '../services/quota.service'
 
 const isSuperAdminEmail = (email?: string | null): boolean => {
   if (!email) return false
@@ -29,38 +37,38 @@ export async function createOrganization(req: Request, res: Response) {
   const isAdmin = isSuperAdminEmail(userEmail)
 
   try {
-    // A. Cek Subscription User (Bypass penuh jika admin)
+    // A. Cek batas workspace gratis: maksimal 2 workspace per user sebagai pembuat/ketua (non-superadmin)
+    // User tetap bebas bergabung ke workspace lain sebagai member atau peran di bawah ketua.
     if (!isAdmin) {
-      const activeSub = await prisma.subscriptions.findFirst({
+      const ownedOrHeadCount = await prisma.organizations.count({
         where: {
-          profile_id: userId,
-          status: 'active',
-          expires_at: { gt: new Date() }
+          OR: [
+            { owner_id: userId },
+            {
+              organization_members: {
+                some: {
+                  profile_id: userId,
+                  role: 'head'
+                }
+              }
+            }
+          ]
         }
       })
 
-      if (!activeSub) {
+      if (ownedOrHeadCount >= QUOTA_DEFAULTS.FREE_OWNED_WORKSPACE_LIMIT) {
         return res.status(403).json({
-          error: 'Silakan berlangganan paket KitaAtur Plus, School, atau Enterprise untuk membuat organisasi.'
+          error:
+            `Akun gratis hanya dapat membuat maksimal ${QUOTA_DEFAULTS.FREE_OWNED_WORKSPACE_LIMIT} workspace sebagai Pembuat/Ketua. Anda tetap dapat bergabung ke workspace lain sebagai anggota atau pengurus.`,
+          code: 'WORKSPACE_LIMIT_REACHED',
+          quotaType: 'workspace_create',
+          currentUsage: ownedOrHeadCount,
+          limit: QUOTA_DEFAULTS.FREE_OWNED_WORKSPACE_LIMIT
         })
-      }
-
-      const plan = (activeSub.plan_type || '').toLowerCase()
-      const isFamilyOrEnterprise = plan.includes('family') || plan.includes('enterprise')
-
-      if (!isFamilyOrEnterprise && (plan.includes('plus') || plan.includes('pro') || plan.includes('school'))) {
-        const orgCount = await prisma.organizations.count({
-          where: { owner_id: userId }
-        })
-        if (orgCount >= 1) {
-          return res.status(403).json({
-            error: 'Paket langganan Anda saat ini hanya dapat membuat maksimal 1 organisasi. Silakan upgrade ke Paket Family untuk mengelola organisasi cabang.'
-          })
-        }
       }
     }
 
-    // B. Buat organisasi & masukkan pembuat sebagai Head di organization_members
+    // B. Buat organisasi, masukkan pembuat sebagai Head, dan inisialisasi kuota Freemium (30 member, 2 GB, 3 Fam Link)
     const organization = await prisma.$transaction(async (tx) => {
       const newOrg = await tx.organizations.create({
         data: {
@@ -77,6 +85,8 @@ export async function createOrganization(req: Request, res: Response) {
           role: 'head'
         }
       })
+
+      await ensureWorkspaceQuota(tx, newOrg.id)
 
       return newOrg
     })
@@ -176,6 +186,11 @@ export async function addOrganizationMember(req: Request, res: Response) {
   }
 
   try {
+    // 0. Pre-check kuota member sebelum membuat akun baru via Admin SDK agar tidak meninggalkan akun orphan
+    await prisma.$transaction(async (tx) => {
+      await assertMemberQuota(tx, orgMemberContext.organizationId, (req as any).user?.email)
+    })
+
     // A. Cari apakah email sudah terdaftar di profiles
     let profile = await prisma.profiles.findFirst({
       where: { email }
@@ -229,25 +244,25 @@ export async function addOrganizationMember(req: Request, res: Response) {
       return res.status(400).json({ error: 'Pengguna tersebut sudah tergabung dalam organisasi ini' })
     }
 
-    // Note: Paket KitaAtur Plus kini mendukung anggota tanpa batas (unlimited)
-
-
-    // D. Hubungkan user ke organisasi sebagai member
-    const newMemberRelation = await prisma.organization_members.create({
-      data: {
-        organization_id: orgMemberContext.organizationId,
-        profile_id: targetProfileId!,
-        role: selectedRole
-      },
-      include: {
-        profile: {
-          select: {
-            id: true,
-            email: true,
-            full_name: true
+    // D. Hubungkan user ke organisasi secara atomik sambil memverifikasi hard limit kuota member
+    const newMemberRelation = await prisma.$transaction(async (tx) => {
+      await assertMemberQuota(tx, orgMemberContext.organizationId, (req as any).user?.email)
+      return tx.organization_members.create({
+        data: {
+          organization_id: orgMemberContext.organizationId,
+          profile_id: targetProfileId!,
+          role: selectedRole
+        },
+        include: {
+          profile: {
+            select: {
+              id: true,
+              email: true,
+              full_name: true
+            }
           }
         }
-      }
+      })
     })
 
     // Kirim notifikasi
@@ -266,6 +281,7 @@ export async function addOrganizationMember(req: Request, res: Response) {
 
     return res.status(201).json(newMemberRelation)
   } catch (err) {
+    if (sendQuotaErrorIfApplicable(res, err)) return
     console.error('Error adding organization member:', err)
     return res.status(500).json({ error: 'Internal Server Error' })
   }
@@ -1239,13 +1255,16 @@ export async function joinOrganization(req: any, res: Response) {
       }
     }
 
-    // Tambahkan user sebagai anggota (Strict role 'member', role dari req.body selalu diabaikan)
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO public.organization_members (organization_id, profile_id, role, custom_data) VALUES ($1::uuid, $2::uuid, 'member', $3::jsonb)`,
-      org.id,
-      userId,
-      sanitizedCustomData ? JSON.stringify(sanitizedCustomData) : null
-    )
+    // Tambahkan user sebagai anggota secara atomik dengan pengecekan hard limit member
+    await prisma.$transaction(async (tx) => {
+      await assertMemberQuota(tx, org.id, req.user?.email)
+      await tx.$executeRawUnsafe(
+        `INSERT INTO public.organization_members (organization_id, profile_id, role, custom_data) VALUES ($1::uuid, $2::uuid, 'member', $3::jsonb)`,
+        org.id,
+        userId,
+        sanitizedCustomData ? JSON.stringify(sanitizedCustomData) : null
+      )
+    })
 
     // Kirim notifikasi ke Head(s) dan Sekretaris
     const joiner = await prisma.profiles.findUnique({ where: { id: userId } })
@@ -1277,6 +1296,7 @@ export async function joinOrganization(req: any, res: Response) {
       organization: org
     })
   } catch (err) {
+    if (sendQuotaErrorIfApplicable(res, err)) return
     console.error('Error joining organization:', err)
     return res.status(500).json({ error: 'Internal Server Error' })
   }
@@ -1336,66 +1356,8 @@ export async function removeOrganizationMember(req: Request, res: Response) {
 }
 
 // ==========================================
-// KELUARGA ORGANISASI & TAUTAN CABANG (FAMILY)
+// KELUARGA ORGANISASI & TAUTAN CABANG (FAM LINK)
 // ==========================================
-
-// Helper: Verifikasi apakah user/organisasi memiliki paket aktif Family atau Enterprise
-async function checkHasFamilySubscription(userId?: string | null, userEmail?: string, orgId?: string | null): Promise<boolean> {
-  if (isSuperAdminEmail(userEmail)) return true
-  try {
-    // 1. Cek langsung user jika ada
-    if (userId) {
-      const subs = await prisma.subscriptions.findMany({
-        where: {
-          profile_id: userId,
-          status: 'active',
-          expires_at: { gt: new Date() }
-        }
-      })
-      if (subs.some((s: any) => {
-        const pt = (s.plan_type || '').toLowerCase()
-        return pt.includes('family') || pt.includes('enterprise')
-      })) {
-        return true
-      }
-    }
-
-    // 2. Cek pemilik organisasi dan para pengurus inti (Head/Wakil) jika orgId disertakan
-    if (orgId) {
-      const org = await prisma.organizations.findUnique({
-        where: { id: orgId },
-        include: {
-          organization_members: {
-            where: { role: { in: ['head', 'vice_head'] } },
-            select: { profile_id: true }
-          }
-        }
-      })
-      if (org) {
-        const candidateProfileIds = [org.owner_id, ...org.organization_members.map(m => m.profile_id)].filter(Boolean) as string[]
-        if (candidateProfileIds.length > 0) {
-          const subs = await prisma.subscriptions.findMany({
-            where: {
-              profile_id: { in: candidateProfileIds },
-              status: 'active',
-              expires_at: { gt: new Date() }
-            }
-          })
-          if (subs.some((s: any) => {
-            const pt = (s.plan_type || '').toLowerCase()
-            return pt.includes('family') || pt.includes('enterprise')
-          })) {
-            return true
-          }
-        }
-      }
-    }
-
-    return false
-  } catch {
-    return false
-  }
-}
 
 // 1. Ambil Informasi Keluarga & Status Cabang
 export async function getFamilyInfo(req: Request, res: Response) {
@@ -1442,15 +1404,9 @@ export async function getFamilyInfo(req: Request, res: Response) {
     const isBranch = Boolean(org.parent_id)
     const roleInFamily = isBranch ? 'branch' : (isParent ? 'parent' : 'independent')
 
-    // Pengecekan status langganan
-    let coveredByFamily = false
-    let hasFamilySubscription = false
-
-    if (isBranch && (org.parent?.owner_id || org.parent_id)) {
-      coveredByFamily = await checkHasFamilySubscription(org.parent?.owner_id, user?.email, org.parent_id)
-    } else {
-      hasFamilySubscription = await checkHasFamilySubscription(org.owner_id, user?.email, org.id)
-    }
+    // Di skema Freemium, Fam Link terbuka gratis (3 cabang dasar + ekstra add-on)
+    const quotaTargetOrgId = isBranch && org.parent_id ? org.parent_id : org.id
+    const quotaSummary = await getWorkspaceQuotaSummary(quotaTargetOrgId)
 
     // Hanya Head, Wakil Ketua, dan Sekretaris yang dapat melihat family_code
     const canManage = orgMemberContext.role === 'head' || orgMemberContext.role === 'vice_head' || orgMemberContext.role === 'sekretaris'
@@ -1474,8 +1430,9 @@ export async function getFamilyInfo(req: Request, res: Response) {
         created_at: c.created_at,
         members_count: c._count.organization_members
       })),
-      covered_by_family: coveredByFamily,
-      has_family_subscription: hasFamilySubscription
+      covered_by_family: isBranch,
+      has_family_subscription: true,
+      fam_link_quota: quotaSummary.famLinks
     })
   } catch (err) {
     console.error('Error getting family info:', err)
@@ -1504,14 +1461,7 @@ export async function generateFamilyCode(req: Request, res: Response) {
       return res.status(400).json({ error: 'Organisasi yang sudah menjadi cabang tidak dapat menjadi induk.' })
     }
 
-    // Verifikasi kepemilikan paket Family atau Enterprise
-    const isEligible = await checkHasFamilySubscription(user.id, user?.email, org.id)
-    if (!isEligible) {
-      return res.status(403).json({
-        error: 'Fitur Keluarga & Tautan Cabang memerlukan paket langganan KitaAtur Family. Silakan tingkatkan paket Anda.',
-        needsUpgrade: true
-      })
-    }
+    // Di skema Freemium, setiap workspace bebas membuat Kode Fam Link (hingga 3 cabang gratis + ekstra add-on)
 
     // Generate kode unik dan mudah dibaca: misal MUSIK-FAM-8492
     const prefix = org.slug.replace(/[^a-zA-Z0-9]/g, '').substring(0, 4).toUpperCase() || 'HUB'
@@ -1582,22 +1532,17 @@ export async function linkBranchToFamily(req: Request, res: Response) {
       return res.status(400).json({ error: 'Tidak dapat menautkan organisasi ke dirinya sendiri.' })
     }
 
-    if (parentOrg.parent_id === currentOrg.id) {
-      return res.status(400).json({ error: 'Tidak dapat menautkan karena terjadi hierarki melingkar.' })
+    if (parentOrg.parent_id) {
+      return res.status(400).json({ error: 'Organisasi yang berstatus cabang tidak dapat menjadi induk untuk cabang lain.' })
     }
 
-    // Verifikasi Induk memiliki langganan Family aktif
-    const parentHasFamily = await checkHasFamilySubscription(parentOrg.owner_id, user?.email, parentOrg.id)
-    if (!parentHasFamily) {
-      return res.status(400).json({
-        error: 'Organisasi Induk saat ini belum memiliki paket langganan KitaAtur Family yang aktif.'
+    // Tautkan cabang secara atomik dengan pengecekan hard limit Fam Link milik organisasi induk (3 + extra)
+    await prisma.$transaction(async (tx) => {
+      await assertFamLinkQuota(tx, parentOrg.id, user?.email)
+      await tx.organizations.update({
+        where: { id: currentOrg.id },
+        data: { parent_id: parentOrg.id }
       })
-    }
-
-    // Tautkan cabang
-    await prisma.organizations.update({
-      where: { id: currentOrg.id },
-      data: { parent_id: parentOrg.id }
     })
 
     clearSubCache(currentOrg.id)
@@ -1612,6 +1557,7 @@ export async function linkBranchToFamily(req: Request, res: Response) {
       }
     })
   } catch (err) {
+    if (sendQuotaErrorIfApplicable(res, err)) return
     console.error('Error linking branch to family:', err)
     return res.status(500).json({ error: 'Internal Server Error' })
   }
@@ -1643,20 +1589,12 @@ export async function addBranchToFamily(req: Request, res: Response) {
       return res.status(400).json({ error: 'Organisasi cabang tidak dapat menambahkan cabang lain.' })
     }
 
-    // Verifikasi kepemilikan paket Family
-    const hasFamily = await checkHasFamilySubscription(parentOrg.owner_id, user?.email, parentOrg.id)
-    if (!hasFamily) {
-      return res.status(403).json({
-        error: 'Organisasi Anda belum memiliki paket KitaAtur Family yang aktif.',
-        needsUpgrade: true
-      })
-    }
-
     const cleanParam = branchSlugOrId.trim()
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanParam)
 
     const targetBranch = await prisma.organizations.findFirst({
-      where: isUuid ? { id: cleanParam } : { slug: cleanParam.toLowerCase() }
+      where: isUuid ? { id: cleanParam } : { slug: cleanParam.toLowerCase() },
+      include: { _count: { select: { children: true } } }
     })
 
     if (!targetBranch) {
@@ -1667,6 +1605,10 @@ export async function addBranchToFamily(req: Request, res: Response) {
       return res.status(400).json({ error: 'Tidak dapat menautkan organisasi ke dirinya sendiri.' })
     }
 
+    if (targetBranch._count.children > 0) {
+      return res.status(400).json({ error: `${targetBranch.name} sudah memiliki cabang sendiri sehingga tidak dapat dijadikan cabang.` })
+    }
+
     if (targetBranch.parent_id === parentOrg.id) {
       return res.status(400).json({ error: `${targetBranch.name} sudah menjadi cabang dari organisasi ini.` })
     }
@@ -1675,10 +1617,13 @@ export async function addBranchToFamily(req: Request, res: Response) {
       return res.status(400).json({ error: `${targetBranch.name} sudah terhubung ke organisasi induk lain.` })
     }
 
-    // Update parent_id
-    await prisma.organizations.update({
-      where: { id: targetBranch.id },
-      data: { parent_id: parentOrg.id }
+    // Update parent_id secara atomik dengan pengecekan hard limit Fam Link induk
+    await prisma.$transaction(async (tx) => {
+      await assertFamLinkQuota(tx, parentOrg.id, user?.email)
+      await tx.organizations.update({
+        where: { id: targetBranch.id },
+        data: { parent_id: parentOrg.id }
+      })
     })
 
     clearSubCache(targetBranch.id)
@@ -1694,6 +1639,7 @@ export async function addBranchToFamily(req: Request, res: Response) {
       }
     })
   } catch (err) {
+    if (sendQuotaErrorIfApplicable(res, err)) return
     console.error('Error adding branch to family:', err)
     return res.status(500).json({ error: 'Internal Server Error' })
   }
@@ -2069,135 +2015,13 @@ export async function getOrgDashboardOverview(req: any, res: Response) {
       ? 'head'
       : (currentMember?.role || orgMemberContext.role || 'member');
 
-    // Cek informasi langganan / masa uji coba (trial) dari pemilik organisasi, naungan induk family, atau pengurus
-    let trialInfo: any = null;
-    if (org?.id && !isAdminUser) {
-      let ownerSub = null;
-      let isCoveredByFamily = false;
-      let familyParentName: string | null = null;
-      let familyParentSlug: string | null = null;
-
-      // Prioritas 1: Jika organisasi ini adalah Cabang di bawah naungan Induk Family
-      if (org.parent_id) {
-        const parentOrg = org.parent || await prisma.organizations.findUnique({
-          where: { id: org.parent_id },
-          select: { id: true, name: true, slug: true, owner_id: true }
-        });
-
-        if (parentOrg) {
-          const parentHasFamily = await checkHasFamilySubscription(parentOrg.owner_id, undefined, parentOrg.id);
-          if (parentHasFamily) {
-            let parentSub = null;
-            if (parentOrg.owner_id) {
-              parentSub = await prisma.subscriptions.findFirst({
-                where: {
-                  profile_id: parentOrg.owner_id,
-                  status: 'active',
-                  expires_at: { gt: now }
-                },
-                orderBy: { expires_at: 'desc' }
-              });
-            }
-
-            if (!parentSub) {
-              const parentMemberWithSub = await prisma.organization_members.findFirst({
-                where: {
-                  organization_id: parentOrg.id,
-                  role: { in: ['head', 'vice_head'] },
-                  profile: {
-                    subscriptions: {
-                      some: { status: 'active', expires_at: { gt: now } }
-                    }
-                  }
-                },
-                include: {
-                  profile: {
-                    include: {
-                      subscriptions: {
-                        where: { status: 'active', expires_at: { gt: now } },
-                        orderBy: { expires_at: 'desc' },
-                        take: 1
-                      }
-                    }
-                  }
-                }
-              });
-              if (parentMemberWithSub?.profile?.subscriptions?.[0]) {
-                parentSub = parentMemberWithSub.profile.subscriptions[0];
-              }
-            }
-
-            if (parentSub) {
-              isCoveredByFamily = true;
-              familyParentName = parentOrg.name;
-              familyParentSlug = parentOrg.slug;
-              ownerSub = parentSub;
-            }
-          }
-        }
-      }
-
-      // Prioritas 2: Jika bukan cabang atau induk tidak aktif, cek pemilik & pengurus organisasi ini
-      if (!isCoveredByFamily) {
-        if (org.owner_id) {
-          ownerSub = await prisma.subscriptions.findFirst({
-            where: { profile_id: org.owner_id },
-            orderBy: { created_at: 'desc' }
-          });
-        }
-
-        // Fallback: cek jika ada pengurus/anggota organisasi yang memiliki langganan aktif
-        if (!ownerSub || ownerSub.status !== 'active' || new Date(ownerSub.expires_at) < now) {
-          const memberWithSub = await prisma.organization_members.findFirst({
-            where: {
-              organization_id: org.id,
-              profile: {
-                subscriptions: {
-                  some: {
-                    status: 'active',
-                    expires_at: { gt: now }
-                  }
-                }
-              }
-            },
-            include: {
-              profile: {
-                include: {
-                  subscriptions: {
-                    where: { status: 'active', expires_at: { gt: now } },
-                    orderBy: { expires_at: 'desc' },
-                    take: 1
-                  }
-                }
-              }
-            }
-          });
-
-          if (memberWithSub?.profile?.subscriptions?.[0]) {
-            ownerSub = memberWithSub.profile.subscriptions[0];
-          }
-        }
-      }
-
-      if (ownerSub) {
-        const isTrial = (ownerSub.plan_type || '').toLowerCase().includes('trial');
-        const isExpired = isCoveredByFamily ? false : (new Date(ownerSub.expires_at) < now || ownerSub.status !== 'active');
-        const diffMs = new Date(ownerSub.expires_at).getTime() - now.getTime();
-        const daysLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-        const hoursLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60)));
-
-        trialInfo = {
-          isTrial,
-          planType: isCoveredByFamily ? 'Family (Cabang)' : ownerSub.plan_type,
-          status: ownerSub.status,
-          isExpired,
-          expiresAt: ownerSub.expires_at,
-          daysLeft,
-          hoursLeft,
-          isCoveredByFamily,
-          parentName: familyParentName,
-          parentSlug: familyParentSlug
-        };
+    // Model Freemium + Add-ons: fitur inti selalu aktif, sertakan ringkasan kuota workspace
+    let quota: any = null;
+    if (org?.id) {
+      try {
+        quota = await getWorkspaceQuotaSummary(org.id);
+      } catch (qErr) {
+        console.error('Failed to load quota summary for overview:', qErr);
       }
     }
 
@@ -2211,7 +2035,8 @@ export async function getOrgDashboardOverview(req: any, res: Response) {
       records: recentRecords || [],
       myTunggakan,
       agendas: agendas || [],
-      trialInfo
+      trialInfo: null,
+      quota
     });
   } catch (err: any) {
     console.error('Error fetching org overview:', err);

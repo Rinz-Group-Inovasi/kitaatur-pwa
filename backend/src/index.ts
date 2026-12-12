@@ -27,6 +27,8 @@ import letterRoutes from './routes/letter.routes'
 import inventoryRoutes from './routes/inventory.routes'
 import whatsappRoutes from './routes/whatsapp.routes'
 import violationRoutes from './routes/violation.routes'
+import storageRoutes from './routes/storage.routes'
+import inBioRoutes from './routes/inbio.routes'
 import { initActiveWhatsAppSessions } from './services/whatsapp.service'
 
 import { maintenanceCheck } from './middleware/maintenance.middleware'
@@ -93,6 +95,7 @@ app.use('/api/webhooks', webhookRoutes)
 app.use('/api/payment', paymentRoutes)
 app.use('/api/subscription', subscriptionRoutes)
 app.use('/api/subscriptions', subscriptionRoutes)
+app.use('/api/org', storageRoutes)
 app.use('/api/org', orgRoutes)
 app.use('/api/org-financial', financialRoutes)
 app.use('/api/org-attendance', attendanceRoutes)
@@ -107,6 +110,7 @@ app.use('/api/org-letter', letterRoutes)
 app.use('/api/org-inventory', inventoryRoutes)
 app.use('/api/whatsapp', whatsappRoutes)
 app.use('/api/org-violation', violationRoutes)
+app.use('/api/in-bio', inBioRoutes)
 
 // Health check endpoint
 app.get('/health', (req, res) => {

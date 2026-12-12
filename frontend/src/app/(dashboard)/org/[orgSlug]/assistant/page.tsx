@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api, supabase } from '@/lib/api'
+import { uploadWorkspaceFile } from '@/lib/storage-upload'
 import toast from 'react-hot-toast'
 import { Sparkle } from '@phosphor-icons/react'
 import { 
@@ -318,23 +319,13 @@ Pilih salah satu saran cepat di atas atau ketik kebutuhan Anda.`,
       setUploadingReceipt(true)
       toast.loading('Mengunggah & memindai struk dengan AI OCR...', { id: 'receipt-ocr' })
 
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('upload_preset', process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || 'appweb')
-
-      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'djkkckmig'
-      const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-        method: 'POST',
-        body: formData
+      const uploaded = await uploadWorkspaceFile(file, {
+        orgSlug: String(orgSlug || ''),
+        module: 'financial_receipt'
       })
-      const uploadData = await uploadRes.json()
-
-      if (!uploadData.secure_url) {
-        throw new Error(uploadData.error?.message || 'Gagal mengunggah gambar struk')
-      }
 
       const scanRes = await api.post('/ai/agent/scan-receipt', {
-        imageUrl: uploadData.secure_url
+        imageUrl: uploaded.secureUrl
       })
 
       toast.success('Struk berhasil dipindai!', { id: 'receipt-ocr' })

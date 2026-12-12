@@ -34,6 +34,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isLoginPage = pathname === '/login' || pathname === '/admin/login'
 
   useEffect(() => {
+    window.scrollTo(0, 0)
     checkAdminAuth()
   }, [pathname])
 
@@ -194,7 +195,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 }`}
               >
                 <Clock className="w-4 h-4" />
-                <span>Kadaluwarsa Organisasi</span>
+                <span>Kuota & Add-on</span>
               </Link>
               <Link
                 href={announcementsHref}
@@ -293,7 +294,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               }`}
             >
               <Clock className="w-4 h-4" />
-              <span>Kadaluwarsa Organisasi</span>
+              <span>Kuota & Add-on Organisasi</span>
             </Link>
             <Link
               href={announcementsHref}

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
 import { prisma } from '../config/db'
+import { ADDON_CATALOG, AddonType } from '../services/quota.service'
 
 const isSuperAdminEmail = (email?: string | null): boolean => {
   if (!email) return false
@@ -198,7 +199,45 @@ export async function getSubscriptionById(req: Request, res: Response) {
 
   try {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-    
+
+    // 0. Check new addon_transactions first so /payment/[id] works seamlessly for Add-ons
+    const addonTx = await prisma.addon_transactions.findFirst({
+      where: isUuid
+        ? { OR: [{ id }, { kitapay_transaction_id: id }, { external_id: id }] }
+        : { OR: [{ kitapay_transaction_id: id }, { external_id: id }] },
+      include: {
+        organization: { select: { id: true, name: true, slug: true } }
+      }
+    })
+
+    if (addonTx) {
+      const catalogItem = ADDON_CATALOG[addonTx.addon_type as AddonType]
+      return res.status(200).json({
+        id: addonTx.id,
+        is_addon: true,
+        addon_type: addonTx.addon_type,
+        addon_name: catalogItem?.name || addonTx.addon_type,
+        quantity: addonTx.quantity,
+        plan_type: `${catalogItem?.name || addonTx.addon_type} (x${addonTx.quantity})`,
+        status: addonTx.status === 'paid' ? 'active' : addonTx.status,
+        raw_status: addonTx.status,
+        amount_paid: Number(addonTx.amount_paid),
+        original_amount: Number(addonTx.original_amount),
+        discount_amount: Number(addonTx.discount_amount),
+        ppn_amount: Number(addonTx.ppn_amount),
+        payment_fee: Number(addonTx.payment_fee),
+        voucher_code: addonTx.voucher_code,
+        payment_url: addonTx.payment_url,
+        kitapay_transaction_id: addonTx.kitapay_transaction_id,
+        starts_at: addonTx.created_at,
+        expires_at: addonTx.entitlement_expires_at || addonTx.payment_expires_at || addonTx.created_at,
+        created_at: addonTx.created_at,
+        organization_id: addonTx.organization_id,
+        organization_name: addonTx.organization?.name || null,
+        organization_slug: addonTx.organization?.slug || null
+      })
+    }
+
     let sub: any = null
 
     // 1. Prisma lookup by ID (if UUID) or by KitaPay Transaction ID

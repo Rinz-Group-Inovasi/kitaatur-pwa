@@ -3,6 +3,7 @@
 import toast from 'react-hot-toast'
 import { useState, useEffect, Suspense, useMemo } from 'react'
 import { api } from '@/lib/api'
+import { uploadWorkspaceFile } from '@/lib/storage-upload'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { 
@@ -333,28 +334,17 @@ function ScanAttendanceContent() {
                         return
                       }
 
-                      const formData = new FormData()
-                      formData.append('file', file)
-                      formData.append('upload_preset', process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || 'demo')
-
-                      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'demo'
-
                       setLoading(true)
                       setLocationStatus('Mengunggah bukti...')
                       try {
-                        const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/upload`, {
-                          method: 'POST',
-                          body: formData
+                        const uploaded = await uploadWorkspaceFile(file, {
+                          orgSlug: String(params.orgSlug || ''),
+                          module: 'attendance_proof'
                         })
-                        const data = await res.json()
-                        if (data.secure_url) {
-                          setProofUrl(data.secure_url)
-                        } else {
-                          throw new Error('Upload gagal')
-                        }
-                      } catch (err) {
+                        setProofUrl(uploaded.secureUrl)
+                      } catch (err: any) {
                         console.error('Upload Error', err)
-                        toast.error('Gagal mengunggah file ke server.')
+                        toast.error(err?.response?.data?.error || err?.message || 'Gagal mengunggah file ke server.')
                       } finally {
                         setLoading(false)
                         setLocationStatus('')

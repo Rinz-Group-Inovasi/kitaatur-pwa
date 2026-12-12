@@ -3,6 +3,11 @@ import { prisma } from '../config/db'
 import { sendPushNotification } from './notification.controller'
 import { ensureTodayScheduledSessions } from '../jobs/session.job'
 import { sendAttendanceNotification, normalizePhoneNumber } from '../services/whatsapp.service'
+import {
+  assertAndTrackDataWrite,
+  reconcileAllWorkspacesStorage,
+  sendQuotaErrorIfApplicable
+} from '../services/quota.service'
 
 // Helper function to calculate distance using Haversine formula
 function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -118,6 +123,12 @@ export async function createSession(req: any, res: Response) {
       }
     }
 
+    await assertAndTrackDataWrite(
+      orgMemberContext.organizationId,
+      { title: title || 'Sesi Presensi', session_type, start_time, end_time, pin_code },
+      req.user?.email
+    );
+
     const newSession = await prisma.attendance_sessions.create({
       data: {
         organization_id: orgMemberContext.organizationId,
@@ -186,6 +197,7 @@ export async function createSession(req: any, res: Response) {
     }
     return res.status(201).json(newSession);
   } catch (err) {
+    if (sendQuotaErrorIfApplicable(res, err)) return;
     console.error('Error creating session:', err);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
@@ -1399,6 +1411,8 @@ export async function deleteSession(req: any, res: Response) {
       await tx.attendance_sessions.delete({ where: { id: session.id } });
     });
 
+    reconcileAllWorkspacesStorage(orgMemberContext.organizationId).catch(() => {});
+
     return res.status(200).json({
       success: true,
       message: `Sesi "${session.title}" berhasil dihapus. Data alpa anggota telah dihitung ulang.`
@@ -1591,6 +1605,12 @@ export async function checkIn(req: any, res: Response) {
       }
 
       try {
+        await assertAndTrackDataWrite(
+          orgMemberContext.organizationId,
+          { session_id: activeSession.id, profile_id: userId, status: finalStatus, notes, proof_url },
+          req.user?.email
+        );
+
         const record = await prisma.attendance.create({
           data: {
             organization_id: orgMemberContext.organizationId,
@@ -1611,6 +1631,7 @@ export async function checkIn(req: any, res: Response) {
 
         return res.status(201).json({ message: successMsg, record, status: finalStatus });
       } catch (createErr: any) {
+        if (sendQuotaErrorIfApplicable(res, createErr)) return
         // Proteksi race-condition jika record dibuat di detik yang persis sama lewat scan QR pengurus
         if (createErr.code === 'P2002') {
           const recordAfter = await prisma.attendance.findFirst({

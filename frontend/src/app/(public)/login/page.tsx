@@ -17,7 +17,7 @@ function SubmitButton({ pending }: { pending: boolean }) {
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
         </svg>
       ) : (
-        "Masuk ke Akun"
+        "Masuk Sekarang"
       )}
     </button>
   )
@@ -62,7 +62,7 @@ function AuthCodeHandler() {
 
         if (isPkce) {
           // Bersihkan URL dan tampilkan info bahwa verifikasi email selesai dan user bisa langsung login
-          const cleanUrl = `${window.location.pathname}?verified=true&info=${encodeURIComponent('Email Anda telah diverifikasi. Silakan masuk menggunakan email dan kata sandi Anda.')}`
+          const cleanUrl = `${window.location.pathname}?verified=true&info=${encodeURIComponent('Emailmu udah terverifikasi! Yuk langsung masuk pakai email dan kata sandi kamu.')}`
           window.location.href = cleanUrl
           return
         }
@@ -84,8 +84,8 @@ function AuthCodeHandler() {
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/95 backdrop-blur-sm">
       <div className="flex flex-col items-center gap-4 p-6 text-center max-w-sm">
         <div className="w-12 h-12 border-4 border-[#0087FF] border-t-transparent rounded-full animate-spin" />
-        <p className="text-slate-800 font-bold text-lg">Menyinkronkan sesi akun...</p>
-        <p className="text-slate-500 text-sm">Mohon tunggu sebentar, Anda sedang dialihkan.</p>
+        <p className="text-slate-800 font-bold text-lg">Lagi nyambungin akunmu...</p>
+        <p className="text-slate-500 text-sm">Tunggu bentar ya, kamu lagi dialihkan ke aplikasi.</p>
       </div>
     </div>
   )
@@ -107,7 +107,7 @@ function LoginPageContent() {
     if (infoParam) {
       setInfo(decodeURIComponent(infoParam))
     } else if (verifiedParam === 'true') {
-      setInfo('Email Anda telah berhasil diverifikasi! Silakan masuk menggunakan email dan kata sandi.')
+      setInfo('Sip, emailmu udah terverifikasi! Langsung masuk pakai email dan kata sandi ya.')
     }
 
     if (errorParam) {
@@ -116,7 +116,7 @@ function LoginPageContent() {
                      decoded.toLowerCase().includes('code verifier') ||
                      decoded.toLowerCase().includes('challenge')
       if (isPkce) {
-        setError('Sesi verifikasi dibuka di peramban berbeda atau telah kedaluwarsa. Jika Anda baru saja mengonfirmasi email, akun Anda sudah aktif—silakan langsung masukkan email dan kata sandi Anda.')
+        setError('Link verifikasi dibuka di browser beda atau udah kedaluwarsa. Kalau kamu baru aja klik verifikasi email, akunmu udah aktif kok. Langsung aja masuk pakai email dan kata sandi.')
       } else {
         setError(decoded)
       }
@@ -171,7 +171,7 @@ function LoginPageContent() {
     const password = formData.get('password') as string
 
     if (!email || !password) {
-      setError('Email dan password wajib diisi')
+      setError('Email dan kata sandinya diisi dulu ya.')
       setPending(false)
       return
     }
@@ -188,7 +188,7 @@ function LoginPageContent() {
     }
 
     if (!data.session) {
-      setError('Email belum diverifikasi. Silakan daftar ulang jika diperlukan.')
+      setError('Emailmu belum diverifikasi nih. Cek inbox atau daftar ulang kalau perlu.')
       setPending(false)
       return
     }
@@ -241,10 +241,10 @@ function LoginPageContent() {
             <img src="/logo.png" alt="KitaAtur" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-4xl lg:text-5xl font-black tracking-tight leading-tight mb-4">
-            Kelola Keuangan<br/>& Organisasi Anda.
+            Urus Kas & Organisasi<br/>Jadi Lebih Sat-Set.
           </h1>
           <p className="text-blue-100 text-lg max-w-md">
-            Platform modern untuk mencatat arus kas, melacak target finansial, dan mengelola kehadiran anggota.
+            Catat keuangan, bayar kas via QRIS, sampai rekap presensi anggota, semua beres di satu tempat.
           </p>
         </div>
 
@@ -267,8 +267,8 @@ function LoginPageContent() {
 
         <div className="relative z-10 w-full max-w-md bg-white p-8 md:p-10 rounded-[2rem] md:rounded-3xl shadow-2xl shadow-slate-200/50 border border-slate-100 mt-24 md:mt-0">
           <div className="mb-8 text-center">
-            <h2 className="text-2xl font-black text-slate-900 mb-1">Selamat Datang</h2>
-            <p className="text-slate-500 text-sm font-medium">Masuk untuk melanjutkan ke dasbor Anda.</p>
+            <h2 className="text-2xl font-black text-slate-900 mb-1">Halo lagi!</h2>
+            <p className="text-slate-500 text-sm font-medium">Yuk masuk dulu buat lanjut ke dasbormu.</p>
           </div>
           
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -322,7 +322,7 @@ function LoginPageContent() {
                 <div className="w-full border-t border-slate-200"></div>
               </div>
               <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white text-slate-500 font-medium">Atau lanjutkan dengan</span>
+                <span className="px-2 bg-white text-slate-500 font-medium">Atau masuk pakai</span>
               </div>
             </div>
 
@@ -345,7 +345,7 @@ function LoginPageContent() {
           <p className="text-slate-500 text-center text-sm mt-8 font-medium">
             Belum punya akun?{' '}
             <Link href="/register" className="text-[#0087FF] hover:text-[#0077E6] transition-colors font-bold">
-              Buat Akun Baru
+              Yuk, Daftar Gratis
             </Link>
           </p>
         </div>

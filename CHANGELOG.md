@@ -4,6 +4,33 @@ Halaman ini berisi catatan pembaruan dan peningkatan fitur yang hadir di aplikas
 
 ---
 
+## [v3.0.0] - 12 Desember 2026
+
+### Fitur Baru
+- **Skema Freemium & Pay-As-You-Go Add-ons**:
+  - Semua fitur inti organisasi (Presensi QR/GPS/NFC, Keuangan & Iuran Kas, Inventaris Barang, Laporan Kegiatan, dan Arsip Surat) kini **gratis Rp 0 selamanya**.
+  - Kuota dasar per workspace: maksimal **30 Member** (daftar siswa/tamu QR tidak dihitung), **50 MB Penyimpanan** (media CDN + data catatan), dan **3 Fam Link** (organisasi cabang berbagi penyimpanan dengan induk). Maksimal **2 workspace gratis** per akun sebagai Ketua/Pembuat.
+  - Ekspansi kapasitas via KitaPay QRIS: **Ekstra Member** (Rp 20.000 / +10 slot permanen), **Ekstra Penyimpanan** (Rp 20.000 / +250 MB permanen), **Ekstra Fam Link** (Rp 20.000 / +3 cabang permanen), dan **In-Bio Link Khusus** (Rp 10.000 / bulan + 7 hari masa tenggang).
+- **Bayar Kas In-App via QRIS KitaPay & Tarik Dana Bendahara**:
+  - Anggota bisa membayar tagihan kas langsung dari aplikasi menggunakan QRIS KitaPay (100% nominal kas masuk utuh dan otomatis tercatat ke buku kas).
+  - **Aktivasi & Log Persetujuan Bendahara**: Fitur Bayar Kas QRIS diaktifkan/dinonaktifkan oleh Bendahara melalui halaman penuh Syarat & Ketentuan beserta catatan log persetujuan digital.
+  - **Pemisahan Sumber Dana (QRIS vs Catat Manual)**: Ringkasan keuangan, riwayat kas, dan filter sumber dana memisahkan transaksi terverifikasi QRIS KitaPay dari pencatatan manual Bendahara (transaksi QRIS tidak bisa dihapus manual).
+  - **Penarikan Dana Bendahara Rp 0 (Gratis)**: Mendukung Bank Jago, SeaBank, DANA, dan GoPay sesuai aturan KitaPay (settlement H+1 pukul 12.00 WIB, minimal Rp 10.000, jam operasional Senin–Jumat 09.00–20.00 WIB) dengan mapping `[Nama Workspace] Nama Pemilik Rekening`.
+
+### Peningkatan
+- **Landing Page, Copywriting & Social Proof**:
+  - Pembaruan landing page & aplikasi dengan copywriting bergaya Gojek yang lebih santai dan mudah dipahami.
+  - Animasi counting pada statistik nyata (`30+` organisasi/ekskul, `680+` anggota, `1.300+` presensi, `380+` mutasi kas) dan marquee logo workspace SMAN 2 Babelan.
+- **SEO, Google Sitelinks & Preview Link**:
+  - Penambahan `sitemap.ts`, `robots.ts`, JSON-LD (`WebSite` & `SoftwareApplication`), metadata per rute publik, serta banner OpenGraph `1200×630` untuk preview WhatsApp/sosial media yang rapi.
+- **Format Ekspor Excel Presensi Matriks**:
+  - Ekspor rekap presensi `.xlsx` kini menyusun agenda ke samping secara kronologis, baris tanggal agenda di bawah header biru, serta status hadir dan waktu kehadiran tersusun rapi per anggota.
+
+### Perbaikan Sistem
+- Perbaikan otomatis scroll ke atas (*scroll-to-top*) saat berpindah halaman di dalam dasbor dan panel admin.
+
+---
+
 ## [v2.5.1] - 4 November 2026
 
 ### Perbaikan Sistem

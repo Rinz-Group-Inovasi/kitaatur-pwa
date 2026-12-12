@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
 import { prisma } from '../config/db'
+import { removeWorkspaceFileByUrl } from '../services/quota.service'
 
 export async function getInventory(req: any, res: Response) {
   const orgMemberContext = req.orgMember
@@ -222,6 +223,10 @@ export async function updateInventoryItem(req: any, res: Response) {
       }
     })
 
+    if (image_url !== undefined && existing.image_url && existing.image_url !== image_url) {
+      await removeWorkspaceFileByUrl(orgMemberContext.organizationId, existing.image_url)
+    }
+
     return res.json({ message: 'Barang berhasil diperbarui', item: updated })
   } catch (err: any) {
     console.error('Error updating inventory item:', err)
@@ -249,6 +254,10 @@ export async function deleteInventoryItem(req: any, res: Response) {
     await prisma.org_inventory.delete({
       where: { id: itemId }
     })
+
+    if (existing.image_url) {
+      await removeWorkspaceFileByUrl(orgMemberContext.organizationId, existing.image_url)
+    }
 
     return res.json({ message: 'Barang berhasil dihapus dari inventaris' })
   } catch (err: any) {

@@ -18,7 +18,7 @@ function SubmitButton({ pending }: { pending: boolean }) {
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
         </svg>
       ) : (
-        "Daftar Gratis"
+        "Yuk, Daftar Gratis"
       )}
     </button>
   )
@@ -45,7 +45,7 @@ function RegisterForm() {
     const fullName = (formData.get('fullName') as string || '').trim()
 
     if (!email || !password || !fullName) {
-      setError('Semua field wajib diisi')
+      setError('Semua kolomnya diisi dulu ya.')
       setPending(false)
       return
     }
@@ -103,27 +103,27 @@ function RegisterForm() {
             <img src="/logo.png" alt="KitaAtur" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-4xl lg:text-5xl font-black tracking-tight leading-tight mb-4">
-            Mulai Perjalanan<br/>Lebih Teratur.
+            Mulai Urus Organisasi<br/>Tanpa Ribet.
           </h1>
           <p className="text-blue-100 text-base max-w-sm font-medium">
-            Satu dasbor terpadu untuk keuangan personal, kas organisasi, presensi instan, hingga sistem terpadu sekolah.
+            Satu tempat buat kas pribadi, kas QRIS organisasi, presensi QR, sampai arsip surat. Semua fitur inti gratis Rp 0.
           </p>
         </div>
 
         {/* Feature Cards Showcase */}
         <div className="relative z-10 space-y-4 max-w-sm">
           <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20">
-            <span className="text-xs uppercase font-extrabold tracking-wider text-blue-200">Keuangan Personal</span>
-            <p className="text-sm font-bold mt-0.5">Catat kas, tabungan, dan dompet secara cerdas & otomatis.</p>
+            <span className="text-xs uppercase font-extrabold tracking-wider text-blue-200">Keuangan Pribadi</span>
+            <p className="text-sm font-bold mt-0.5">Catat pengeluaran, tabungan, dan target jajan biar gak boncos.</p>
           </div>
           <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20">
             <span className="text-xs uppercase font-extrabold tracking-wider text-sky-200">Organisasi & Sekolah</span>
-            <p className="text-sm font-bold mt-0.5">Manajemen kas transparan, presensi QR, dan rekap instan.</p>
+            <p className="text-sm font-bold mt-0.5">Kas transparan, bayar iuran via QRIS, presensi QR, dan rekap instan.</p>
           </div>
         </div>
 
         <div className="relative z-10 text-xs text-blue-100 font-medium">
-          © {new Date().getFullYear()} KitaAtur. Solusi Teratur Komunitas Anda.
+          © {new Date().getFullYear()} KitaAtur. Biar Kita Yang Atur.
         </div>
       </div>
 
@@ -155,9 +155,9 @@ function RegisterForm() {
           )}
 
           <div className="mb-8 text-center">
-            <h2 className="text-2xl font-black text-slate-900 mb-1">Daftar Akun</h2>
+            <h2 className="text-2xl font-black text-slate-900 mb-1">Yuk, Bikin Akun!</h2>
             <p className="text-slate-500 text-sm font-medium">
-              {isTrialPromo ? 'Buat akun Anda untuk langsung menikmati masa uji coba 7 hari gratis.' : 'Buat akun gratis Anda dalam hitungan detik.'}
+              {isTrialPromo ? 'Bikin akun dulu biar promomu langsung aktif.' : 'Gratis Rp 0 dan cuma butuh hitungan detik.'}
             </p>
           </div>
           
@@ -166,15 +166,15 @@ function RegisterForm() {
               <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
                 <CheckCircle className="w-8 h-8" />
               </div>
-              <h3 className="text-emerald-800 font-bold text-lg mb-2">Pendaftaran Berhasil!</h3>
+              <h3 className="text-emerald-800 font-bold text-lg mb-2">Yeay, Akunmu Jadi!</h3>
               <p className="text-emerald-700 text-sm mb-6">
-                Silakan periksa kotak masuk email Anda untuk melakukan verifikasi akun.
+                Cek kotak masuk emailmu buat klik link verifikasi, abis itu langsung gas masuk ya.
               </p>
               <Link 
                 href={isTrialPromo ? `/login?redirect=${encodeURIComponent('/promo/trial')}` : '/login'} 
                 className="inline-block px-6 py-2.5 bg-[#0087FF] hover:bg-[#0077E6] text-white font-bold rounded-xl transition-colors shadow-sm"
               >
-                Kembali ke Login
+                Lanjut Masuk
               </Link>
             </div>
           ) : (
@@ -238,7 +238,7 @@ function RegisterForm() {
                   <div className="w-full border-t border-slate-200"></div>
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-2 bg-white text-slate-500 font-medium">Atau daftar dengan</span>
+                  <span className="px-2 bg-white text-slate-500 font-medium">Atau daftar cepat pakai</span>
                 </div>
               </div>
 
@@ -260,12 +260,12 @@ function RegisterForm() {
           )}
           
           <p className="text-slate-500 text-center text-sm mt-8 font-medium">
-            Sudah punya akun?{' '}
+            Udah punya akun?{' '}
             <Link 
               href={isTrialPromo ? `/login?redirect=${encodeURIComponent('/promo/trial')}` : '/login'} 
               className="text-[#0087FF] hover:text-[#0077E6] transition-colors font-bold"
             >
-              Masuk Sekarang
+              Langsung Masuk
             </Link>
           </p>
         </div>

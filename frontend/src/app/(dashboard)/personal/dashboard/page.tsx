@@ -206,7 +206,7 @@ export default function PersonalDashboard() {
             </div>
             {!isVerified && (
               <Link href="/personal/settings/subscription" className="bg-[#0087FF] hover:bg-[#0077E6] text-white text-sm font-bold px-4 py-1.5 rounded-full shadow-md shadow-blue-500/20 transition-all">
-                Kelola Langganan
+                Cek Kuota & Add-on
               </Link>
             )}
           </div>
@@ -299,7 +299,7 @@ export default function PersonalDashboard() {
                 <div className="bg-gradient-to-r from-[#0087FF] via-[#0099FF] to-[#01C4FB] p-5 md:p-6 text-white relative overflow-hidden h-full">
                   <div className="flex justify-between items-start mb-1 relative z-10">
                     <div className="flex items-center gap-2 opacity-90">
-                      <span className="font-semibold text-base">Sisa Saldo Anda</span>
+                      <span className="font-semibold text-base">Sisa Saldomu</span>
                       <Info className="w-4 h-4 opacity-70" />
                     </div>
                     <button 
@@ -307,7 +307,7 @@ export default function PersonalDashboard() {
                       className="bg-white text-[#0087FF] hover:bg-white/90 text-xs font-bold px-3 py-1.5 rounded-full shadow-sm flex items-center gap-1.5 transition-all active:scale-95"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Tambah
+                      Catat
                     </button>
                   </div>
                   
@@ -385,7 +385,7 @@ export default function PersonalDashboard() {
                           )}
                         </div>
                         <p className="text-[11px] text-slate-400 font-medium truncate">
-                          {isSchool ? 'Dasbor Eksekutif & Ekskul' : 'Buka Ruang Kerja & Presensi'}
+                          {isSchool ? 'Dasbor Eksekutif & Ekskul' : 'Masuk ke ruang kerja & presensi'}
                         </p>
                       </div>
                     </div>
@@ -445,7 +445,7 @@ export default function PersonalDashboard() {
 
           <div className="divide-y divide-slate-100">
             {records.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 font-medium">Belum ada transaksi.</div>
+              <div className="py-8 text-center text-slate-400 font-medium">Belum ada catatan transaksi nih. Yuk mulai catat!</div>
             ) : (
               records.slice(0, 5).map((record) => (
                 <div key={record.id} className="py-4 flex justify-between items-center group cursor-pointer hover:px-2 transition-all">

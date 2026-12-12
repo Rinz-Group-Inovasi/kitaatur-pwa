@@ -1,7 +1,6 @@
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth.middleware'
 import { requireOrgRole } from '../middleware/role.middleware'
-import { requireActiveOrgSubscription } from '../middleware/subscription.middleware'
 import {
   getOrgFinancialRecords,
   getOrgFinancialSummary,
@@ -11,6 +10,14 @@ import {
   getPublicInvoiceById
 } from '../controllers/financial.controller'
 import { generateFinancialInsight } from '../controllers/ai.controller'
+import {
+  createDuesQrisPayment,
+  getDuesQrisPaymentStatus,
+  getKasDigitalSummary,
+  activateKasQris,
+  deactivateKasQris,
+  requestOrgWithdrawal
+} from '../controllers/kas-digital.controller'
 
 const router = Router()
 
@@ -26,14 +33,22 @@ router.get('/:orgIdOrSlug', requireOrgRole(['head', 'bendahara', 'sekretaris', '
 // B. Ambil summary & data grafik bulanan (Semua role pengurus & anggota - READ-ONLY TETAP BISA DIAKSES SAAT KADALUWARSA)
 router.get('/:orgIdOrSlug/summary', requireOrgRole(['head', 'bendahara', 'sekretaris', 'member', 'auditor']), getOrgFinancialSummary)
 
-// Hanya Bendahara yang bisa mencatat dan menghapus kas (Wajib Langganan Aktif)
-router.post('/:orgIdOrSlug', requireOrgRole(['bendahara']), requireActiveOrgSubscription, createOrgFinancialRecord)
-router.delete('/:orgIdOrSlug/:recordId', requireOrgRole(['bendahara']), requireActiveOrgSubscription, deleteOrgFinancialRecord)
+// Hanya Bendahara yang bisa mencatat dan menghapus kas (Freemium - fitur inti terbuka penuh, dijaga storage quota)
+router.post('/:orgIdOrSlug', requireOrgRole(['bendahara']), createOrgFinancialRecord)
+router.delete('/:orgIdOrSlug/:recordId', requireOrgRole(['bendahara']), deleteOrgFinancialRecord)
 
 // E. Ambil satu transaksi (Semua anggota bisa melihat)
 router.get('/:orgIdOrSlug/record/:recordId', requireOrgRole(['head', 'bendahara', 'sekretaris', 'member', 'auditor']), getOrgFinancialRecordById)
 
-// F. Generate AI Insight (Wajib Langganan Aktif)
-router.post('/:orgIdOrSlug/ai-insight', requireOrgRole(['head', 'bendahara', 'sekretaris', 'member', 'auditor']), requireActiveOrgSubscription, generateFinancialInsight)
+// F. Generate AI Insight
+router.post('/:orgIdOrSlug/ai-insight', requireOrgRole(['head', 'bendahara', 'sekretaris', 'member', 'auditor']), generateFinancialInsight)
+
+// G. Pembayaran Tagihan Kas In-App (QRIS KitaPay) & Penarikan Dana Bendahara (KitaPay)
+router.post('/:orgIdOrSlug/dues/qris', requireOrgRole(['head', 'vice_head', 'bendahara', 'sekretaris', 'member', 'auditor']), createDuesQrisPayment)
+router.get('/:orgIdOrSlug/dues/qris/:paymentId', requireOrgRole(['head', 'vice_head', 'bendahara', 'sekretaris', 'member', 'auditor']), getDuesQrisPaymentStatus)
+router.get('/:orgIdOrSlug/kas-digital', requireOrgRole(['head', 'vice_head', 'bendahara', 'sekretaris', 'member', 'auditor']), getKasDigitalSummary)
+router.post('/:orgIdOrSlug/kas-digital/activate', requireOrgRole(['bendahara']), activateKasQris)
+router.post('/:orgIdOrSlug/kas-digital/deactivate', requireOrgRole(['bendahara']), deactivateKasQris)
+router.post('/:orgIdOrSlug/kas-digital/withdraw', requireOrgRole(['bendahara']), requestOrgWithdrawal)
 
 export default router

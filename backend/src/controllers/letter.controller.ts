@@ -1,6 +1,7 @@
 import { Request, Response } from 'express'
 import { prisma } from '../config/db'
 import { GoogleGenerativeAI } from '@google/generative-ai'
+import { removeWorkspaceFileByUrl } from '../services/quota.service'
 
 const apiKey = process.env.GEMINI_API_KEY || ''
 const genAI = new GoogleGenerativeAI(apiKey)
@@ -196,6 +197,10 @@ export async function updateLetter(req: any, res: Response) {
       }
     })
 
+    if (file_url !== undefined && existing.file_url && existing.file_url !== file_url) {
+      await removeWorkspaceFileByUrl(orgMemberContext.organizationId, existing.file_url)
+    }
+
     return res.json({ message: 'Arsip surat berhasil diperbarui', letter: updated })
   } catch (err: any) {
     console.error('Error updating letter:', err)
@@ -223,6 +228,10 @@ export async function deleteLetter(req: any, res: Response) {
     await prisma.org_letters.delete({
       where: { id: letterId }
     })
+
+    if (existing.file_url) {
+      await removeWorkspaceFileByUrl(orgMemberContext.organizationId, existing.file_url)
+    }
 
     return res.json({ message: 'Arsip surat berhasil dihapus' })
   } catch (err: any) {

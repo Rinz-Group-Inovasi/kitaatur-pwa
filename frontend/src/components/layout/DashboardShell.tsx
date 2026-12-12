@@ -21,7 +21,7 @@ import {
   EnvelopeSimple,
   ShieldWarning
 } from '@phosphor-icons/react'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { api } from '@/lib/api'
 import { useDashboardStore } from '@/lib/dashboard-store'
 import { dispatchNativeNotification } from '@/components/ui/NativeNotificationBanner'
@@ -36,6 +36,7 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   const store = useDashboardStore()
   const [isNavigating, setIsNavigating] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
+  const mainRef = useRef<HTMLElement>(null)
 
   const currentPath = pathname
   const isPersonal = currentPath?.startsWith('/personal') || false
@@ -43,10 +44,14 @@ export default function DashboardShell({ children }: DashboardShellProps) {
   const orgMatch = currentPath?.match(/\/org\/([^\/]+)/)
   const currentOrgSlug = orgMatch ? orgMatch[1] : ''
 
-  // Reset navigation indicator and mobile drawer when navigation to the new route completes
+  // Reset navigation indicator, mobile drawer, and scroll position to top on every route change
   useEffect(() => {
     setIsNavigating(false)
     setShowMobileMenu(false)
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0
+    }
+    window.scrollTo(0, 0)
   }, [pathname])
 
   // Safety fallback in case navigation is interrupted
@@ -539,7 +544,11 @@ export default function DashboardShell({ children }: DashboardShellProps) {
       )}
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 min-w-0 flex flex-col h-full relative overflow-y-auto overflow-x-hidden w-full md:w-[calc(100%-16rem)]">
+      <main
+        ref={mainRef}
+        data-scroll-container="main"
+        className="flex-1 min-w-0 flex flex-col h-full relative overflow-y-auto overflow-x-hidden w-full md:w-[calc(100%-16rem)]"
+      >
         {/* Announcement Banner */}
         {activeAnnouncement && (
           <div className={`px-4 py-3 relative z-50 shadow-sm flex items-start md:items-center justify-between gap-4 ${

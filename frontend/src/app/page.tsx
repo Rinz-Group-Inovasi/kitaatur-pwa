@@ -1,8 +1,7 @@
 'use client'
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { 
-  Leaf, 
   QrCode, 
   Wallet, 
   Users, 
@@ -11,28 +10,155 @@ import {
   Menu,
   X,
   ShieldCheck,
-  ChevronRight,
   TrendingUp,
   Globe2,
   ClipboardCheck,
-  GraduationCap,
-  Sparkles,
   Download,
   Smartphone,
   Monitor,
   Instagram,
   ChevronDown,
-  MessageCircle
+  MessageCircle,
+  HardDrive,
+  Network,
+  Globe,
+  Building2,
+  Check
 } from "lucide-react";
 
 import { createClient } from '@/lib/supabase/client'
-import { QRCodeSVG } from 'qrcode.react'
+
+const SCHOOL_ECOSYSTEM_ORGS = [
+  {
+    name: 'OSIS SMAN 2 Babelan',
+    logo: 'https://res.cloudinary.com/djkkckmig/image/upload/v1795607814/tlcygmzliezvv7qfqt7h.png'
+  },
+  {
+    name: 'ASADEKA SMAN 2 Babelan',
+    logo: 'https://res.cloudinary.com/djkkckmig/image/upload/v1792671378/lbqapfaecvfdatgeqhb0.jpg'
+  },
+  {
+    name: 'KIR SMAN 2 Babelan',
+    logo: 'https://res.cloudinary.com/djkkckmig/image/upload/v1792756598/vtbzeeoax4fsqnciqfzq.jpg'
+  },
+  {
+    name: 'Language Club SMAN 2 Babelan',
+    logo: 'https://res.cloudinary.com/djkkckmig/image/upload/v1792675703/tw18dckf6adqp8vqk9an.png'
+  },
+  {
+    name: 'Pencak Silat SMAN 2 Babelan',
+    logo: 'https://res.cloudinary.com/djkkckmig/image/upload/v1792809900/lmubo9pqhd37uwjc78fe.png'
+  },
+  {
+    name: 'ROHIS SMAN 2 Babelan',
+    logo: 'https://res.cloudinary.com/djkkckmig/image/upload/v1792659289/n2p6kersw3oxwnp0xsga.png'
+  },
+  {
+    name: 'SINTESA SMAN 2 Babelan',
+    logo: 'https://res.cloudinary.com/djkkckmig/image/upload/v1792035608/hveikqz0qotibiivpvy3.jpg'
+  }
+];
+
+function AnimatedCounter({ target, suffix = '+' }: { target: number; suffix?: string }) {
+  const [count, setCount] = useState(0);
+  const [started, setStarted] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setStarted(true);
+        } else {
+          setStarted(false);
+          setCount(0);
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!started) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setCount(target);
+      return;
+    }
+
+    const duration = 1600;
+    const startTime = performance.now();
+    let frameId = 0;
+
+    const tick = (now: number) => {
+      const progress = Math.min((now - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 4);
+      setCount(Math.round(target * eased));
+      if (progress < 1) {
+        frameId = requestAnimationFrame(tick);
+      }
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [started, target]);
+
+  return (
+    <span ref={ref} className="tabular-nums">
+      {count.toLocaleString('id-ID')}
+      {suffix}
+    </span>
+  );
+}
+
+const LANDING_ADDONS = [
+  {
+    name: 'Ekstra Member',
+    price: 'Rp 20.000',
+    unit: 'buat +10 slot member',
+    cycle: 'Sekali bayar, awet selamanya',
+    desc: 'Anggota makin rame? Tambah slot kapan aja tanpa perlu langganan bulanan.',
+    icon: Users,
+    accent: 'bg-blue-50 text-[#0087FF]'
+  },
+  {
+    name: 'Ekstra Penyimpanan',
+    price: 'Rp 20.000',
+    unit: 'buat +250 MB ruang ekstra',
+    cycle: 'Sekali bayar, awet selamanya',
+    desc: 'Biar foto nota, arsip surat, inventaris, dan data presensi muat lebih lega.',
+    icon: HardDrive,
+    accent: 'bg-emerald-50 text-emerald-600'
+  },
+  {
+    name: 'Ekstra Fam Link',
+    price: 'Rp 20.000',
+    unit: 'buat +3 slot Fam Link',
+    cycle: 'Sekali bayar, awet selamanya',
+    desc: 'Sambungin makin banyak organisasi cabang ke satu induk dengan penyimpanan bareng.',
+    icon: Network,
+    accent: 'bg-slate-100 text-slate-700'
+  },
+  {
+    name: 'In-Bio Link Khusus',
+    price: 'Rp 10.000',
+    unit: 'per bulan',
+    cycle: 'Bulanan (+7 hari masa tenggang)',
+    desc: 'Bikin halaman profil kece buat kumpulan link resmi organisasimu di kitaatur.com/bio/slug-kamu.',
+    icon: Globe,
+    accent: 'bg-amber-50 text-amber-600'
+  }
+];
 
 export default function Home() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isYearly, setIsYearly] = useState(false);
-  const [promoUrl, setPromoUrl] = useState('https://kitatur.rinzgroup.web.id/promo/trial');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [mockupFlipped, setMockupFlipped] = useState(false);
   const [isMockupHovered, setIsMockupHovered] = useState(false);
@@ -48,28 +174,28 @@ export default function Home() {
 
   const faqs = [
     {
-      q: "Apakah KitaAtur benar-benar gratis?",
-      a: "Ya! Paket Personal kami 100% gratis selamanya. Anda bisa menggunakannya untuk mencatat kas harian pribadi, memantau riwayat pemasukan/pengeluaran, dan mengatur target keuangan tanpa dikenakan biaya apapun."
+      q: "Beneran gratis nih pakai KitaAtur?",
+      a: "Beneran! Semua fitur inti organisasi (presensi QR, buku kas & iuran, inventaris barang, laporan kegiatan, sampai arsip surat) kebuka penuh Rp 0. Tiap workspace langsung dapet kuota dasar 30 member (daftar siswa/tamu QR gak dihitung), 50 MB penyimpanan, dan 3 Fam Link. Satu akun bisa bikin sampai 2 workspace gratis sebagai Ketua/Pembuat, dan bebas gabung ke workspace lain."
     },
     {
-      q: "Apa bedanya Paket Plus dan Paket School?",
-      a: "Perbedaannya terletak pada peruntukan dan fitur spesial: Paket Plus (Rp 40.000/bulan) ditujukan untuk organisasi komunitas, karang taruna, dan UKM dengan anggota tak terbatas serta presensi QR internal. Sedangkan Paket School (Rp 110.000/bulan) dirancang untuk sekolah & madrasah dengan Portal Siswa publik, impor data siswa massal via Excel, dan verifikasi PIN wali murid."
+      q: "Kalau kuota member, penyimpanan, atau Fam Link habis, gimana?",
+      a: "Santai, gak perlu langganan bulanan yang bikin kantong bolong. Tinggal top-up add-on sesuai butuh lewat QRIS KitaPay: Rp 20.000 buat +10 slot member, Rp 20.000 buat +250 MB penyimpanan, atau Rp 20.000 buat +3 slot Fam Link. Sekali bayar, aktif selamanya buat workspacemu. Khusus In-Bio Link biayanya Rp 10.000/bulan plus 7 hari masa tenggang."
     },
     {
-      q: "Bagaimana sistem Presensi QR bekerja?",
-      a: "Setiap anggota memiliki kode QR unik. Untuk menjamin akurasi dan mencegah kecurangan kehadiran, pemindaian hanya dapat dilakukan oleh pengurus berwenang (Ketua, Sekretaris, atau Panitia yang ditunjuk) menggunakan smartphone mereka untuk merekam kehadiran secara instan dan real-time."
+      q: "Gimana cara bayar kas pakai QRIS dan cairin dananya?",
+      a: "Anggota tinggal scan QRIS langsung di dalam aplikasi KitaAtur, jadi gak perlu kirim-kirim screenshot bukti transfer lagi. Uang kas masuk 100% utuh ke kas organisasi dan langsung kecatat otomatis. Setelah dana lewat settlement (H+1 jam 12.00 WIB), Bendahara bisa langsung tarik dana Rp 0 (gratis biaya admin) ke Bank Jago, SeaBank, DANA, atau GoPay pas hari kerja Senin-Jumat, 09.00-20.00 WIB."
     },
     {
-      q: "Apakah tersedia aplikasi untuk HP Android dan Laptop?",
-      a: "Tentu ada! Selain dapat diakses langsung melalui browser web, KitaAtur juga tersedia dalam format aplikasi mandiri: file APK Android (.apk) untuk presensi cepat di lapangan, serta installer desktop Windows (.exe) untuk pengelolaan kas dan laporan di layar lebar."
+      q: "Presensi QR-nya gampang gak dipakainya?",
+      a: "Gampang banget! Tiap anggota punya kode QR unik. Biar akurat dan bebas titip absen, pemindaian cuma bisa dilakukan pengurus yang berwenang (Ketua, Sekretaris, atau Panitia) langsung dari kamera HP, dan kehadiran langsung kecatat real-time."
     },
     {
-      q: "Bagaimana standar keamanan dan privasi data di KitaAtur?",
-      a: "Seluruh data keuangan, presensi, dan dokumen organisasi dilindungi menggunakan standar enkripsi perbankan AES-256 bit. Kami juga menerapkan isolasi multi-tenant yang ketat dan pencadangan (backup) otomatis agar privasi data organisasi Anda selalu terjamin."
+      q: "Ada aplikasi buat HP Android dan Laptop juga?",
+      a: "Ada dong! Selain bisa dibuka langsung dari browser, KitaAtur juga punya aplikasi Android (.apk) buat scan presensi sat-set di lapangan, plus aplikasi desktop Windows (.exe) biar bendahara dan ketua makin nyaman ngatur kas di layar gede."
     },
     {
-      q: "Metode pembayaran apa saja yang didukung untuk langganan?",
-      a: "Kami mendukung metode pembayaran instan dan resmi melalui QRIS (dapat dibayar dari BCA, Mandiri, BRI, BNI, GoPay, OVO, Dana, ShopeePay), Transfer Bank (Virtual Account), dan e-Wallet untuk aktivasi otomatis tanpa konfirmasi manual."
+      q: "Data keuangan dan presensi organisasi aman gak?",
+      a: "Aman banget. Semua data kas, presensi, dan arsip surat dilindungi enkripsi AES-256 bit standar perbankan, lengkap dengan isolasi multi-tenant dan backup otomatis biar data organisasimu selalu terjaga."
     }
   ];
 
@@ -92,7 +218,6 @@ export default function Home() {
       if (searchParams.has('code')) {
         window.location.href = `/auth/callback${window.location.search}`
       }
-      setPromoUrl(`${window.location.origin}/promo/trial`);
     }
   }, [])
 
@@ -123,13 +248,10 @@ export default function Home() {
           
           <nav className="hidden md:flex items-center gap-8">
             <Link href="#fitur" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">Fitur Utama</Link>
-            <Link href="#keunggulan" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">Keunggulan</Link>
+            <Link href="#kas-digital" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">Kas QRIS</Link>
+            <Link href="#harga" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">Harga & Add-on</Link>
             <Link href="#unduh" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">Unduh</Link>
             <Link href="#faq" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">FAQ</Link>
-            <Link href="/school" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">Portal Siswa</Link>
-            <Link href="/changelog" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors">
-              Changelog
-            </Link>
           </nav>
 
           <div className="hidden md:flex items-center gap-4">
@@ -142,7 +264,9 @@ export default function Home() {
           </div>
 
           <button 
-            className="md:hidden p-2 text-slate-600"
+            type="button"
+            aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+            className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -155,13 +279,10 @@ export default function Home() {
         <div className="fixed inset-0 z-40 bg-white pt-24 px-4 pb-6 md:hidden flex flex-col justify-between animate-in slide-in-from-top-4 duration-200">
           <div className="flex flex-col gap-6 text-center">
             <Link href="#fitur" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">Fitur Utama</Link>
-            <Link href="#keunggulan" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">Keunggulan</Link>
+            <Link href="#kas-digital" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">Kas QRIS</Link>
+            <Link href="#harga" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">Harga & Add-on</Link>
             <Link href="#unduh" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">Unduh</Link>
             <Link href="#faq" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">FAQ</Link>
-            <Link href="/school" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">Portal Siswa</Link>
-            <Link href="/changelog" onClick={() => setMobileMenuOpen(false)} className="text-lg font-bold text-slate-800">
-              Changelog
-            </Link>
           </div>
           <div className="flex flex-col gap-3 mt-8">
             <Link href="/login" className="w-full text-center bg-slate-100 text-slate-800 font-bold py-3.5 rounded-xl">Masuk</Link>
@@ -179,21 +300,21 @@ export default function Home() {
         
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
           <h1 className="text-4xl sm:text-5xl md:text-7xl font-black text-slate-900 tracking-tight leading-[1.1] mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-100 max-w-4xl mx-auto">
-            Kelola Organisasi <br className="hidden md:block" />
-            <span className="text-shine-glass">Lebih Modern & Praktis</span>
+            Urus Organisasi <br className="hidden md:block" />
+            <span className="text-shine-glass">Jadi Lebih Sat-Set & Beres</span>
           </h1>
           
           <p className="text-base sm:text-lg md:text-xl text-slate-600 mb-10 max-w-2xl mx-auto font-medium animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200">
-            Tinggalkan kertas. Mulai dari presensi digital yang terintegrasi, pencatatan uang kas transparan, hingga manajemen anggota dalam satu aplikasi yang ramah lingkungan.
+            Semua fitur inti gratis Rp 0. Dari presensi QR, bayar kas via QRIS di aplikasi, inventaris barang, sampai arsip surat, semua beres di satu tempat tanpa drama kertas.
           </p>
           
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300">
             <Link href="/register" className="w-full sm:w-auto bg-[#0087FF] hover:bg-[#0077E6] text-white text-base font-bold px-8 py-4 rounded-full shadow-xl shadow-blue-600/20 transition-all hover:-translate-y-1 group flex items-center justify-center gap-2">
-              Mulai Sekarang Gratis
+              Yuk, Mulai Gratis
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </Link>
             <Link href="#fitur" className="w-full sm:w-auto bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-base font-bold px-8 py-4 rounded-full transition-all hover:-translate-y-1">
-              Pelajari Fitur
+              Kepoin Fiturnya
             </Link>
           </div>
 
@@ -289,29 +410,95 @@ export default function Home() {
         </div>
       </section>
 
-      {/* School Partner Social Proof */}
-      <section className="py-12 bg-white border-y border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <p className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-400 mb-6">
-            Sekolah yang Telah Bertransformasi Bersama KitaAtur
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-6">
-            <div className="flex items-center gap-4 px-6 py-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-blue-200 transition-all shadow-sm">
-              <div className="w-12 h-12 relative flex items-center justify-center shrink-0">
-                <img 
-                  src="/images/partners/sman2babelan.png" 
-                  alt="SMA Negeri 2 Babelan" 
-                  className="w-full h-full object-contain"
-                />
+      {/* Social Proof: Real Traction & Partner Ecosystem */}
+      <section className="py-14 bg-white border-y border-slate-100 overflow-hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          {/* Traction Stats with Count-Up Animation */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
+            {[
+              { target: 30, label: 'Organisasi & Ekskul Aktif' },
+              { target: 680, label: 'Anggota Terdaftar' },
+              { target: 1300, label: 'Presensi Digital Tercatat' },
+              { target: 380, label: 'Mutasi Kas Tercatat' }
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="bg-slate-50 border border-slate-200/80 hover:border-blue-200 hover:-translate-y-1 transition-all duration-300 rounded-2xl p-4 sm:p-5 text-center shadow-2xs hover:shadow-sm"
+              >
+                <p className="text-2xl sm:text-3xl font-black text-[#0087FF] tracking-tight">
+                  <AnimatedCounter target={stat.target} />
+                </p>
+                <p className="text-xs font-semibold text-slate-600 mt-1">{stat.label}</p>
               </div>
-              <div className="text-left">
-                <h4 className="text-sm font-extrabold text-slate-900 leading-tight">SMA Negeri 2 Babelan</h4>
-                <p className="text-xs text-slate-500 font-medium">Kabupaten Bekasi • Implementasi Presensi Digital</p>
+            ))}
+          </div>
+
+          {/* Partner School & Animated Marquee of Real School Workspaces with Logos */}
+          <div className="text-center space-y-5">
+            <p className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-400">
+              Dipakai Sekolah & Ekskul Beneran
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-6">
+              <div className="flex items-center gap-4 px-6 py-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-blue-200 hover:-translate-y-0.5 transition-all duration-300 shadow-sm">
+                <div className="w-12 h-12 relative flex items-center justify-center shrink-0">
+                  <img 
+                    src="/images/partners/sman2babelan.png" 
+                    alt="SMA Negeri 2 Babelan" 
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="text-left">
+                  <h4 className="text-sm font-extrabold text-slate-900 leading-tight">SMA Negeri 2 Babelan</h4>
+                  <p className="text-xs text-slate-500 font-medium">Kabupaten Bekasi • Presensi Digital & Kas Ekskul</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Smooth Infinite Marquee of Workspaces with Real Logos */}
+            <div className="relative max-w-5xl mx-auto overflow-hidden py-2">
+              <div className="pointer-events-none absolute inset-y-0 left-0 w-12 sm:w-20 bg-gradient-to-r from-white to-transparent z-10" />
+              <div className="pointer-events-none absolute inset-y-0 right-0 w-12 sm:w-20 bg-gradient-to-l from-white to-transparent z-10" />
+
+              <div className="flex w-max gap-3.5 animate-[kitaatur-marquee_28s_linear_infinite] hover:[animation-play-state:paused]">
+                {[...SCHOOL_ECOSYSTEM_ORGS, ...SCHOOL_ECOSYSTEM_ORGS].map((org, idx) => (
+                  <div
+                    key={`${org.name}-${idx}`}
+                    className="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-blue-200 hover:bg-white transition-colors shrink-0 shadow-2xs"
+                  >
+                    <img
+                      src={org.logo}
+                      alt={org.name}
+                      className="w-7 h-7 rounded-full object-cover border border-slate-200 bg-white shrink-0"
+                    />
+                    <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      {org.name}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         </div>
+
+        <style jsx>{`
+          @keyframes kitaatur-marquee {
+            0% {
+              transform: translateX(0);
+            }
+            100% {
+              transform: translateX(-50%);
+            }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .animate-\\[kitaatur-marquee_28s_linear_infinite\\] {
+              animation: none;
+              flex-wrap: wrap;
+              justify-content: center;
+              width: 100%;
+            }
+          }
+        `}</style>
       </section>
 
       {/* Features Section - Bento Grid */}
@@ -320,10 +507,10 @@ export default function Home() {
           <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
             <h2 className="text-blue-600 font-bold tracking-wider uppercase text-xs sm:text-sm mb-2.5">Fitur Lengkap</h2>
             <h3 className="text-2xl sm:text-3xl md:text-5xl font-black text-slate-900 mb-3 sm:mb-6 tracking-tight">
-              Satu Aplikasi, <br className="hidden sm:inline" />Semua Kebutuhan Organisasi
+              Satu Aplikasi, <br className="hidden sm:inline" />Urusan Organisasi Beres Semua
             </h3>
             <p className="text-slate-600 text-sm sm:text-base md:text-lg max-w-xl mx-auto">
-              Desain modern yang mudah digunakan, membantu Anda menghemat waktu dan kertas.
+              Tampilan simpel yang langsung nyambung di tangan siapa aja. Hemat waktu, hemat kertas.
             </p>
           </div>
 
@@ -335,9 +522,9 @@ export default function Home() {
                 <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-6 shadow-lg shadow-emerald-100/50">
                   <ClipboardCheck className="w-8 h-8" />
                 </div>
-                <h4 className="text-2xl sm:text-3xl font-black text-slate-900 mb-4">Presensi Bebas Kertas</h4>
+                <h4 className="text-2xl sm:text-3xl font-black text-slate-900 mb-4">Presensi QR Tanpa Kertas</h4>
                 <p className="text-slate-600 text-base sm:text-lg font-medium leading-relaxed">
-                  Buat sesi kehadiran dan rekam jejak presensi secara digital. Tersedia fitur delegasi (Bantu Presensi) tanpa batasan lokasi untuk memudahkan pencatatan, tanpa perlu buang kertas percuma.
+                  Bikin sesi rapat atau kegiatan, scan QR, beres. Ada fitur Bantu Presensi juga biar panitia bisa gantian jaga absen tanpa ribet nyatet manual.
                 </p>
               </div>
               <div className="w-full md:w-1/2 relative flex justify-center">
@@ -356,9 +543,9 @@ export default function Home() {
                 <div className="w-16 h-16 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mb-6 shadow-lg shadow-blue-100/50">
                   <Wallet className="w-8 h-8" />
                 </div>
-                <h4 className="text-2xl sm:text-3xl font-black text-slate-900 mb-4">Manajemen Kas Transparan</h4>
+                <h4 className="text-2xl sm:text-3xl font-black text-slate-900 mb-4">Kas Transparan & Bayar QRIS di Aplikasi</h4>
                 <p className="text-slate-600 text-base sm:text-lg font-medium leading-relaxed">
-                  Catat pemasukan dan pengeluaran secara digital. Semua anggota bisa memantau saldo, menghindari prasangka, dan membangun kepercayaan.
+                  Catat uang masuk-keluar tanpa bikin curiga. Anggota tinggal scan QRIS langsung di aplikasi buat bayar kas, otomatis kecatat di buku kas, dan Bendahara bisa cairin dana gratis biaya admin.
                 </p>
               </div>
               <div className="w-full md:w-1/2 relative flex justify-center">
@@ -374,16 +561,16 @@ export default function Home() {
             {/* Feature 3: Analisis Kehadiran */}
             <div className="flex flex-col md:flex-row items-center gap-12 md:gap-16">
               <div className="w-full md:w-1/2 flex flex-col items-center md:items-start text-center md:text-left">
-                <div className="w-16 h-16 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-6 shadow-lg shadow-indigo-100/50">
+                <div className="w-16 h-16 rounded-2xl bg-sky-100 text-[#0087FF] flex items-center justify-center mb-6 shadow-lg shadow-sky-100/50">
                   <TrendingUp className="w-8 h-8" />
                 </div>
-                <h4 className="text-2xl sm:text-3xl font-black text-slate-900 mb-4">Analisis Cerdas & AI</h4>
+                <h4 className="text-2xl sm:text-3xl font-black text-slate-900 mb-4">Pantau Keaktifan Pakai AI</h4>
                 <p className="text-slate-600 text-base sm:text-lg font-medium leading-relaxed">
-                  Dapatkan wawasan mendalam tentang kedisiplinan anggota. Dilengkapi dengan Rapor Kedisiplinan berbasis AI, deteksi dini pola kehadiran, dan klasemen otomatis untuk memotivasi organisasi Anda.
+                  Gak perlu hitung manual siapa yang paling rajin. Ada Rapor Kedisiplinan berbasis AI, deteksi pola bolos lebih cepat, plus klasemen otomatis biar anggota makin semangat ikut kegiatan.
                 </p>
               </div>
               <div className="w-full md:w-1/2 relative flex justify-center">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 md:w-80 md:h-80 bg-indigo-200/40 rounded-full blur-3xl -z-10" />
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 md:w-80 md:h-80 bg-sky-200/40 rounded-full blur-3xl -z-10" />
                 <img 
                   src="/images/mockups/KitaAturMockNew(7).png" 
                   alt="Analisis Kehadiran dan Rapor AI" 
@@ -395,17 +582,17 @@ export default function Home() {
           </div>
 
           {/* Feature 4: Biar Kita Yang Atur Banner */}
-          <div className="mt-6 sm:mt-8 bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 rounded-2xl sm:rounded-3xl p-6 sm:p-10 md:p-12 border-2 sm:border-4 border-white shadow-xl shadow-blue-500/15 relative overflow-hidden text-white flex flex-col justify-center items-center text-center group">
+          <div className="mt-6 sm:mt-8 bg-gradient-to-br from-sky-500 via-[#0087FF] to-blue-600 rounded-2xl sm:rounded-3xl p-6 sm:p-10 md:p-12 border-2 sm:border-4 border-white shadow-xl shadow-blue-500/15 relative overflow-hidden text-white flex flex-col justify-center items-center text-center group">
             <div className="absolute top-0 right-0 w-full h-full bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCI+CjxwYXRoIGQ9Ik01NC42MjcgMTEuMzhBNDEuODYgNDEuODYgMCAwIDAgNDEuMzggMjguMjNhNDEuODYgNDEuODYgMCAwIDAgMTMuMjQ3IDE2Ljg1IDQxLjg2 NDEuODYgMCAwIDAgMTMuMjQ3LTE2Ljg1IDQxLjg2 NDEuODYgMCAwIDAtMTMuMjQ3LTE2Ljg1eiIgZmlsbD0iIzEwYjliMSIgZmlsbC1vcGFjaXR5PSIwLjA1Ii8+Cjwvc3ZnPg==')] opacity-20 mix-blend-overlay" />
             <div className="absolute -top-32 -left-32 w-80 h-80 bg-white/20 blur-3xl rounded-full pointer-events-none" />
-            <div className="absolute -bottom-32 -right-32 w-80 h-80 bg-indigo-500/30 blur-3xl rounded-full pointer-events-none" />
+            <div className="absolute -bottom-32 -right-32 w-80 h-80 bg-sky-400/30 blur-3xl rounded-full pointer-events-none" />
             
             <div className="relative z-10 max-w-xl px-2">
               <h4 className="text-xl sm:text-2xl md:text-3xl font-extrabold mb-2 sm:mb-3 leading-snug tracking-tight">
-                Biar Kita Yang Atur!
+                Urusan Ribet? Biar Kita Yang Atur!
               </h4>
               <p className="text-blue-50 font-normal text-xs sm:text-sm md:text-base leading-relaxed mx-auto">
-                Anda fokus capai tujuan organisasi. Urusan administrasi, presensi, dan keuangan, biar sistem otomatis kami yang selesaikan.
+                Kamu fokus jalanin program kerja dan seru-seruan bareng tim. Urusan absen, kas, dan surat, biar sistem yang beresin.
               </p>
             </div>
           </div>
@@ -438,17 +625,17 @@ export default function Home() {
             
             <div className="order-1 lg:order-2">
               <h2 className="text-2xl sm:text-3xl md:text-5xl font-black text-slate-900 mb-3 sm:mb-6 tracking-tight">
-                Fokus pada Tujuan, <br className="hidden sm:inline" />Bukan Administrasi.
+                Fokus Bikin Acara Jalan, <br className="hidden sm:inline" />Bukan Pusing Administrasi.
               </h2>
               <p className="text-sm sm:text-base md:text-lg text-slate-600 mb-6 sm:mb-8 font-medium leading-relaxed">
-                KitaAtur menangani semua urusan remeh administrasi sehingga Anda bisa fokus mengembangkan komunitas dan mencapai target organisasi Anda.
+                KitaAtur beresin semua kerjaan rutin organisasi, jadi kamu dan pengurus bisa lebih banyak waktu buat ngembangin komunitas.
               </p>
               
               <ul className="space-y-6">
                 {[
-                  { title: "Mudah Digunakan", desc: "Desain antarmuka bersih (UI/UX modern) yang dirancang agar bisa dipakai siapa saja tanpa perlu panduan rumit.", icon: CheckCircle2 },
-                  { title: "Akses Kapan Saja", desc: "Berbasis cloud (Progressive Web App). Buka dari HP, tablet, maupun laptop dengan sinkronisasi instan.", icon: Globe2 },
-                  { title: "Keamanan Data Prioritas", desc: "Kami menggunakan teknologi enkripsi standar industri dari Supabase untuk menjaga kerahasiaan data Anda.", icon: ShieldCheck }
+                  { title: "Langsung Paham Sekali Buka", desc: "Tampilan bersih dan gampang dipakai siapa aja, bahkan buat pengurus baru tanpa perlu baca buku panduan tebal.", icon: CheckCircle2 },
+                  { title: "Bisa Dibuka dari Mana Aja", desc: "Berbasis cloud. Mau buka dari HP pas di lapangan atau laptop pas lagi rapat, semua data langsung sinkron.", icon: Globe2 },
+                  { title: "Data Organisasi Tetap Aman", desc: "Pakai enkripsi standar industri dan isolasi data yang ketat biar catatan kas dan anggota gak bocor ke mana-mana.", icon: ShieldCheck }
                 ].map((item, idx) => (
                   <li key={idx} className="flex gap-4">
                     <div className="mt-1">
@@ -466,8 +653,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 7-Day Trial Promotional Section (Clean KitaAtur Brand) */}
-      <section className="py-16 bg-slate-50 relative overflow-hidden">
+      {/* Kas Digital QRIS & Penarikan Dana Section */}
+      <section id="kas-digital" className="py-16 bg-slate-50 relative overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 shadow-sm relative">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
@@ -475,83 +662,108 @@ export default function Home() {
               {/* Left: Value Proposition */}
               <div className="lg:col-span-7 flex flex-col items-start text-left">
                 <p className="text-[#0087FF] font-bold tracking-wider uppercase text-xs sm:text-sm mb-2">
-                  Uji Coba 7 Hari
+                  Kas Digital Terintegrasi KitaPay
                 </p>
 
                 <h3 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight leading-tight mb-4">
-                  Coba Gratis Fitur KitaAtur Plus
+                  Bayar Kas Tinggal Scan QRIS, Tarik Dana Rp 0 Biaya Admin
                 </h3>
 
                 <p className="text-slate-600 text-base sm:text-lg leading-relaxed mb-6 max-w-xl font-normal">
-                  Rasakan kemudahan presensi digital QR, pencatatan kas transparan, dan kelola anggota organisasi tanpa batas tanpa biaya dan tanpa perlu kartu kredit.
+                  Gak ada lagi drama nagih kas atau cek mutasi satu-satu. Anggota tinggal scan QRIS langsung di aplikasi, kas langsung kecatat otomatis, dan Bendahara bisa cairin saldo tanpa potongan.
                 </p>
 
                 {/* Benefit highlights */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full mb-8 text-sm text-slate-700 font-medium">
                   <div className="flex items-center gap-2.5">
                     <CheckCircle2 className="w-5 h-5 text-[#0087FF] shrink-0" />
-                    <span>Anggota organisasi tanpa batas (unlimited)</span>
+                    <span>100% nominal kas masuk utuh ke organisasi</span>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <CheckCircle2 className="w-5 h-5 text-[#0087FF] shrink-0" />
-                    <span>Presensi QR & pencatatan kehadiran digital</span>
+                    <span>Begitu lunas, langsung kecatat di buku kas</span>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <CheckCircle2 className="w-5 h-5 text-[#0087FF] shrink-0" />
-                    <span>Buku kas pemasukan & pengeluaran terbuka</span>
+                    <span>Bendahara tarik dana Rp 0 (gratis biaya admin)</span>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <CheckCircle2 className="w-5 h-5 text-[#0087FF] shrink-0" />
-                    <span>Ekspor rekapitulasi data ke format Excel</span>
+                    <span>Settlement otomatis H+1 jam 12.00 WIB</span>
                   </div>
                 </div>
 
                 {/* Actions */}
                 <div className="flex flex-wrap items-center gap-3.5 w-full">
                   <Link
-                    href="/promo/trial"
-                    className="px-6 py-3.5 bg-[#0087FF] hover:bg-[#0077E6] text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 text-sm sm:text-base flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                    href="/register"
+                    className="min-h-[44px] px-6 py-3 bg-[#0087FF] hover:bg-[#0077E6] text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 text-sm sm:text-base flex items-center gap-2 transition-all"
                   >
-                    <span>Coba Gratis 7 Hari Sekarang</span>
+                    <span>Cobain Kas Digital Gratis</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
-
                   <Link
-                    href="/promo/trial"
-                    className="px-5 py-3.5 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold rounded-xl border border-slate-200 text-sm flex items-center gap-2 transition-colors"
+                    href="#harga"
+                    className="min-h-[44px] px-5 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold rounded-xl border border-slate-200 text-sm flex items-center gap-2 transition-colors"
                   >
-                    <QrCode className="w-4 h-4 text-[#0087FF]" />
-                    <span>Lihat Halaman Promo & QR</span>
+                    <span>Cek Kuota & Add-on</span>
                   </Link>
                 </div>
               </div>
 
-              {/* Right: Clean Branded QR Card */}
-              <div className="lg:col-span-5 flex justify-center">
-                <div className="w-full max-w-xs rounded-2xl bg-slate-50 p-6 border border-slate-200 flex flex-col items-center text-center">
-                  <div className="p-3.5 bg-white rounded-xl shadow-sm border border-slate-200 mb-4">
-                    <QRCodeSVG 
-                      value={promoUrl} 
-                      size={160}
-                      level="H"
-                      includeMargin={false}
-                    />
+              {/* Right: Official KitaPay Rules Card */}
+              <div className="lg:col-span-5">
+                <div className="rounded-2xl bg-slate-50 p-6 border border-slate-200 space-y-5">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#0087FF] shrink-0">
+                      <QrCode className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">Skema Transparan KitaPay</p>
+                      <p className="text-xs text-slate-500">Biaya layanan QRIS ditanggung pembayar</p>
+                    </div>
                   </div>
 
-                  <p className="text-slate-900 text-sm font-bold tracking-tight mb-1">
-                    Pindai dari Smartphone
-                  </p>
-                  <p className="text-slate-500 text-xs font-normal mb-4 leading-relaxed">
-                    Arahkan kamera smartphone Anda untuk langsung mengklaim uji coba di ponsel.
-                  </p>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+                      <span className="text-slate-600 font-medium">QRIS Rp 1 - Rp 100.000</span>
+                      <span className="font-bold text-slate-900">Rp 1.500 flat</span>
+                    </div>
+                    <div className="flex items-center justify-between bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+                      <span className="text-slate-600 font-medium">QRIS di atas Rp 100.000</span>
+                      <span className="font-bold text-slate-900">1,5%</span>
+                    </div>
+                    <div className="flex items-center justify-between bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+                      <span className="text-slate-600 font-medium">Biaya Penarikan Bendahara</span>
+                      <span className="font-bold text-emerald-600">Gratis (Rp 0)</span>
+                    </div>
+                  </div>
 
-                  <Link
-                    href="/promo/trial"
-                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-[#0087FF] text-xs font-bold border border-slate-200 flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <span>Buka Halaman Promo</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+                  <div className="pt-3 border-t border-slate-200/80 space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5" />
+                      Channel Penarikan Resmi
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { name: 'Bank Jago', src: '/logos/jago-logo.svg' },
+                        { name: 'SeaBank', src: '/logos/seabank-logo.svg' },
+                        { name: 'DANA', src: '/logos/dana-logo.svg' },
+                        { name: 'GoPay', src: '/logos/gopay-logo.svg' }
+                      ].map((ch) => (
+                        <span
+                          key={ch.name}
+                          className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 inline-flex items-center gap-2 text-xs font-semibold text-slate-700"
+                        >
+                          <img src={ch.src} alt={ch.name} className="h-3.5 max-w-[44px] w-auto object-contain" />
+                          <span>{ch.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Minimal penarikan Rp 10.000 • Operasional Senin-Jumat, 09.00-20.00 WIB
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -560,215 +772,116 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Pricing Section */}
-      <section className="py-24 bg-white relative">
+      {/* Pricing Section: Freemium + Pay-As-You-Go Add-ons */}
+      <section id="harga" className="py-24 bg-white relative">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="text-blue-600 font-bold tracking-wider uppercase text-sm mb-3">Paket Harga</h2>
-            <h3 className="text-3xl md:text-5xl font-black text-slate-900 mb-6">
-              Pilih Paket yang Sesuai untuk Organisasi Anda
+          <div className="text-center max-w-3xl mx-auto mb-14">
+            <h2 className="text-[#0087FF] font-bold tracking-wider uppercase text-sm mb-3">Harga & Add-on</h2>
+            <h3 className="text-3xl md:text-5xl font-black text-slate-900 mb-5 tracking-tight">
+              Fitur Inti Gratis Rp 0. Bayar Cuma Pas Butuh Ekstra.
             </h3>
-            <p className="text-slate-600 text-lg mb-8">
-              Mulai kelola kas keuangan pribadi secara gratis, atau buka akses fitur organisasi penuh dengan paket premium.
+            <p className="text-slate-600 text-base sm:text-lg">
+              Gak ada lagi langganan wajib tiap bulan. Langsung mulai gratis pakai kuota dasar, lalu tambah kapasitas kapan aja organisasimu makin gede.
             </p>
+          </div>
 
-            {/* Billing Toggle */}
-            <div className="flex justify-center items-center">
-              <div className="bg-slate-100 p-1.5 rounded-full flex items-center relative">
-                <button 
-                  onClick={() => setIsYearly(false)}
-                  className={`px-6 py-2 rounded-full text-sm font-bold transition-all ${!isYearly ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                >
-                  Bulanan
-                </button>
-                <button 
-                  onClick={() => setIsYearly(true)}
-                  className={`px-6 py-2 rounded-full text-sm font-bold transition-all flex items-center gap-2 ${isYearly ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                >
-                  Tahunan
-                  <span className={`${isYearly ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-500'} text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider transition-colors`}>Hemat 17%</span>
-                </button>
+          {/* Freemium Core Panel */}
+          <div className="bg-slate-50 border border-slate-200 rounded-3xl p-6 sm:p-8 md:p-10 mb-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5 space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#0087FF]">Paket Dasar Freemium</p>
+              <h4 className="text-2xl sm:text-3xl font-black text-slate-900">KitaAtur Gratis Selamanya</h4>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-4xl font-extrabold text-[#0087FF]">Rp 0</span>
+                <span className="text-slate-500 font-semibold text-sm">/ selamanya</span>
               </div>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Kamu bisa bikin sampai 2 workspace organisasi gratis sebagai Ketua/Pembuat, dan bebas gabung ke workspace lain tanpa batas.
+              </p>
+              <div className="pt-2 flex flex-wrap gap-3">
+                <Link
+                  href="/register"
+                  className="min-h-[44px] inline-flex items-center justify-center px-6 py-2.5 bg-[#0087FF] hover:bg-[#006BD1] text-white font-bold text-sm rounded-xl transition-colors"
+                >
+                  Yuk, Daftar Gratis
+                </Link>
+                <Link
+                  href="/pricing"
+                  className="min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-sm rounded-xl transition-colors"
+                >
+                  Lihat Rincian Harga
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                'Manajemen Presensi (QR, GPS, NFC, Jadwal)',
+                'Pencatatan Kas & Bayar Iuran via QRIS In-App',
+                'Inventaris Barang & Peminjaman',
+                'Laporan Kegiatan & Notulen Rapat',
+                'Pengelolaan Arsip Surat Masuk & Keluar',
+                'Kuota Dasar: Maks. 30 Member (tamu QR tidak dihitung)',
+                'Kuota Dasar: Maks. 50 MB Penyimpanan (CDN + data)',
+                'Kuota Dasar: Maks. 3 Fam Link (Cabang)'
+              ].map((feature, idx) => (
+                <div key={idx} className="flex items-start gap-2.5 bg-white border border-slate-200/80 rounded-xl p-3.5">
+                  <Check className="w-4 h-4 text-[#0087FF] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-slate-700 leading-relaxed">{feature}</span>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 w-full max-w-7xl mx-auto">
-            {/* FREE PLAN */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm flex flex-col justify-between hover:shadow-md transition-all duration-300">
+          {/* Pay-As-You-Go Add-ons Grid */}
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
-                <h3 className="text-xl font-bold text-slate-900 mb-2">Personal (Free)</h3>
-                <p className="text-slate-500 text-sm mb-6 font-medium">Cocok untuk pencatatan kas pribadi sehari-hari.</p>
-                
-                <div className="mb-6">
-                  <span className="text-4xl font-extrabold text-slate-900">Rp 0</span>
-                  <span className="text-slate-500 text-sm font-bold"> / selamanya</span>
-                </div>
-
-                <ul className="space-y-4 mb-8 font-medium">
-                  <li className="flex items-start gap-3 text-slate-700 text-sm">
-                    <CheckCircle2 className="h-5 w-5 text-slate-300 shrink-0" />
-                    <span>Pencatatan pemasukan & pengeluaran personal</span>
-                  </li>
-                  <li className="flex items-start gap-3 text-slate-700 text-sm">
-                    <CheckCircle2 className="h-5 w-5 text-slate-300 shrink-0" />
-                    <span>Target keuangan pribadi (Personal Goals)</span>
-                  </li>
-                  <li className="flex items-start gap-3 text-slate-400 text-sm line-through opacity-70">
-                    <span>Membuat dan mengelola organisasi</span>
-                  </li>
-                  <li className="flex items-start gap-3 text-slate-400 text-sm line-through opacity-70">
-                    <span>Akses fitur Validasi Bukti dengan AI</span>
-                  </li>
-                  <li className="flex items-start gap-3 text-slate-400 text-sm line-through opacity-70">
-                    <span>Ekspor laporan keuangan organisasi</span>
-                  </li>
-                </ul>
+                <h4 className="text-xl sm:text-2xl font-black text-slate-900">Add-on Ekspansi Kapasitas (Pay-As-You-Go)</h4>
+                <p className="text-sm text-slate-600 mt-1">
+                  Pembayaran QRIS instan via KitaPay. Tiga add-on kapasitas bersifat sekali beli permanen untuk workspace tujuan.
+                </p>
               </div>
-
-              <Link
-                href="/register"
-                className="w-full py-3.5 bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-center transition-all duration-300 block"
-              >
-                Mulai Gratis
-              </Link>
             </div>
 
-            {/* PLUS PLAN */}
-            <div className="bg-white border-2 border-blue-500 rounded-2xl p-8 shadow-md flex flex-col justify-between hover:shadow-xl transition-all duration-300 relative transform lg:-translate-y-4">
-              <span className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#0087FF] text-white text-[10px] uppercase font-bold tracking-wider px-4 py-1.5 rounded-full shadow-sm whitespace-nowrap">
-                Paling Direkomendasikan
-              </span>
-
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 mb-2">KitaAtur Plus</h3>
-                <p className="text-slate-500 text-xs mb-6 font-medium min-h-[32px]">Solusi lengkap untuk manajemen organisasi komunitas.</p>
-                
-                <div className="mb-6">
-                  <div className="flex items-baseline gap-1 flex-wrap">
-                    <span className="text-3xl font-extrabold text-slate-900 leading-none whitespace-nowrap tracking-tight">
-                      {isYearly ? "Rp 400.000" : "Rp 40.000"}
-                    </span>
-                    <span className="text-slate-500 text-sm font-bold whitespace-nowrap">
-                      / {isYearly ? "tahun" : "bulan"}
-                    </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {LANDING_ADDONS.map((addon) => {
+                const Icon = addon.icon;
+                return (
+                  <div
+                    key={addon.name}
+                    className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-5 hover:border-slate-300 transition-colors"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${addon.accent}`}>
+                        <Icon className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <h5 className="font-bold text-slate-900 text-base">{addon.name}</h5>
+                          <span className="text-lg font-extrabold text-slate-900">{addon.price}</span>
+                        </div>
+                        <p className="text-xs font-semibold text-[#0087FF]">
+                          {addon.unit} ({addon.cycle})
+                        </p>
+                        <p className="text-xs text-slate-600 leading-relaxed">{addon.desc}</p>
+                      </div>
+                    </div>
                   </div>
-                </div>
-
-                <ul className="space-y-4 mb-8 font-medium">
-                  {[
-                    "Buat dan kelola 1 Organisasi Penuh",
-                    "Anggota organisasi tanpa batas (Unlimited)",
-                    "Pemindai Kehadiran QR (Internal)",
-                    "Akses fitur Validasi Bukti dengan AI",
-                    "Laporan Presensi & Keuangan Ekspor ke Excel",
-                    "Prioritas Layanan Support",
-                    "Keamanan Data Tingkat Lanjut"
-                  ].map((feature, idx) => (
-                    <li key={idx} className="flex items-start gap-3 text-slate-700 text-sm">
-                      <CheckCircle2 className="h-5 w-5 text-slate-300 shrink-0" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="space-y-2">
-                <Link
-                  href="/register"
-                  className="w-full py-3.5 bg-[#0087FF] hover:bg-[#0077E6] text-white font-bold rounded-xl text-center shadow-md shadow-blue-500/20 hover:shadow-lg transition-all duration-200 block text-sm"
-                >
-                  Berlangganan Sekarang
-                </Link>
-                <Link
-                  href="/promo/trial"
-                  className="w-full py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 font-semibold rounded-xl text-center text-xs transition-colors block border border-slate-200"
-                >
-                  Uji Coba Gratis 7 Hari
-                </Link>
-              </div>
+                );
+              })}
             </div>
 
-            {/* PRO PLAN */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm flex flex-col justify-between hover:shadow-md transition-all duration-300 relative">
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 mb-2">KitaAtur School</h3>
-                <p className="text-slate-500 text-xs mb-6 font-medium min-h-[32px]">Fitur premium tanpa batas khusus untuk sekolah & institusi.</p>
-                
-                <div className="mb-6">
-                  <div className="flex items-baseline gap-1 flex-wrap">
-                    <span className="text-3xl font-extrabold text-slate-900 leading-none whitespace-nowrap tracking-tight">
-                      {isYearly ? "Rp 1.100.000" : "Rp 110.000"}
-                    </span>
-                    <span className="text-slate-500 text-sm font-bold whitespace-nowrap">
-                      / {isYearly ? "tahun" : "bulan"}
-                    </span>
-                  </div>
-                </div>
-
-                <ul className="space-y-4 mb-8 font-medium">
-                  <li className="flex items-start gap-3 text-slate-900 text-sm font-bold">
-                    <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0" />
-                    <span>Semua fitur KitaAtur Plus, ditambah:</span>
-                  </li>
-                  {[
-                    "Portal Publik KitaAtur School (Akses Siswa & Wali)",
-                    "Import Data Massal via Excel (Siswa/Tamu)",
-                    "Pembuatan PIN Akses Wali Murid",
-                    "Manajemen Tamu / Siswa Lanjutan",
-                    "Analitik Kehadiran Real-time"
-                  ].map((feature, idx) => (
-                    <li key={idx} className="flex items-start gap-3 text-slate-700 text-sm">
-                      <CheckCircle2 className="h-5 w-5 text-blue-500 shrink-0" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <Link
-                href="/register"
-                className="w-full py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold rounded-xl text-center shadow-sm transition-all duration-300 block"
-              >
-                Pilih Paket School
-              </Link>
-            </div>
-
-            {/* ENTERPRISE PLAN */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm flex flex-col justify-between hover:shadow-md transition-all duration-300">
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 mb-2">KitaAtur Enterprise</h3>
-                <p className="text-slate-500 text-xs mb-6 font-medium min-h-[32px]">Untuk skala besar dengan kebutuhan integrasi sistem kustom.</p>
-                
-                <div className="mb-6">
-                  <span className="text-4xl font-extrabold text-slate-900">Hubungi Kami</span>
-                </div>
-
-                <ul className="space-y-4 mb-8 font-medium">
-                  {[
-                    "Buat lebih dari 1 Organisasi",
-                    "White-label & Penyesuaian Fitur (Custom)",
-                    "Dedicated Account Manager",
-                    "Integrasi API Spesifik",
-                    "Pelatihan Penggunaan Platform",
-                    "SLA Uptime 99.9%"
-                  ].map((feature, idx) => (
-                    <li key={idx} className="flex items-start gap-3 text-slate-700 text-sm">
-                      <CheckCircle2 className="h-5 w-5 text-slate-300 shrink-0" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <Link
-                href="https://wa.me/6281219363321?text=Halo%20Tim%20KitaAtur,%20saya%20tertarik%20dengan%20paket%20Enterprise"
+            <p className="text-xs text-slate-500 text-center pt-2">
+              Harga add-on dasar belum termasuk PPN 11% dan biaya layanan KitaPay sesuai ketentuan. Untuk kebutuhan skala besar/kustom sekolah,{' '}
+              <a
+                href="https://wa.me/6281219363321?text=Halo%20Tim%20KitaAtur,%20saya%20ingin%20konsultasi%20kebutuhan%20organisasi%20atau%20sekolah"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-3.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl text-center transition-all duration-300 block"
+                className="text-[#0087FF] font-semibold hover:underline"
               >
-                Hubungi Tim Sales
-              </Link>
-            </div>
+                hubungi tim kami via WhatsApp
+              </a>.
+            </p>
           </div>
         </div>
       </section>
@@ -779,10 +892,10 @@ export default function Home() {
           <div className="text-center mb-10 sm:mb-14">
             <h2 className="text-blue-600 font-bold tracking-wider uppercase text-xs sm:text-sm mb-2.5">FAQ</h2>
             <h3 className="text-2xl sm:text-3xl md:text-5xl font-black text-slate-900 tracking-tight mb-3">
-              Pertanyaan yang Sering Diajukan
+              Sering Ditanyain Nih
             </h3>
             <p className="text-slate-600 text-sm sm:text-base max-w-xl mx-auto">
-              Temukan jawaban cepat seputar fitur, langganan, keamanan, dan penggunaan aplikasi KitaAtur.
+              Jawaban cepat soal kuota gratis, add-on kapasitas, kas QRIS, keamanan data, sampai cara pakai KitaAtur.
             </p>
           </div>
           
@@ -840,10 +953,10 @@ export default function Home() {
           <div className="mt-10 sm:mt-12 bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 text-center flex flex-col sm:flex-row items-center justify-between gap-6 shadow-2xs">
             <div className="text-center sm:text-left">
               <h4 className="text-base sm:text-lg font-bold text-slate-900 mb-1">
-                Masih punya pertanyaan lain?
+                Masih bingung atau ada pertanyaan lain?
               </h4>
               <p className="text-xs sm:text-sm text-slate-500 max-w-md">
-                Tim kami siap membantu menjawab seputar paket langganan, setup presensi, atau kebutuhan kustom organisasi Anda.
+                Ngobrol aja langsung sama tim kami soal kuota workspace, add-on, kas QRIS, atau setup presensi organisasimu.
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0 w-full sm:w-auto">
@@ -873,10 +986,10 @@ export default function Home() {
           <div className="text-center max-w-3xl mx-auto mb-16">
             <h2 className="text-blue-600 font-bold tracking-wider uppercase text-sm mb-3">Aplikasi</h2>
             <h3 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-900 tracking-tight mb-4">
-              Unduh KitaAtur untuk Perangkat Anda
+              Download KitaAtur di HP & Laptopmu
             </h3>
             <p className="text-slate-600 text-base sm:text-lg font-medium">
-              Gunakan aplikasi mandiri untuk akses presensi lebih cepat di lapangan dan pengelolaan kas yang lebih leluasa di layar komputer.
+              Biar scan presensi di lapangan makin ngebut dan ngurus buku kas di laptop makin lega.
             </p>
           </div>
 
@@ -982,20 +1095,20 @@ export default function Home() {
 
       {/* CTA Section */}
       <section className="py-14 sm:py-20 md:py-24 relative overflow-hidden bg-[#0087FF]">
-        <div className="absolute inset-0 bg-gradient-to-tr from-blue-700 via-blue-600 to-indigo-500 pointer-events-none opacity-90" />
+        <div className="absolute inset-0 bg-gradient-to-tr from-blue-700 via-[#0087FF] to-sky-500 pointer-events-none opacity-90" />
         <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-white/10 rounded-full blur-3xl pointer-events-none translate-x-1/3 -translate-y-1/3" />
         
         <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center relative z-10 text-white">
           <h2 className="text-2xl sm:text-3xl md:text-5xl font-black mb-3 sm:mb-4 leading-tight tracking-tight">
-            Siap Mengubah Cara <br className="hidden sm:inline" />Organisasi Anda Bekerja?
+            Siap Bikin Organisasimu <br className="hidden sm:inline" />Makin Rapi & Sat-Set?
           </h2>
           <p className="text-sm sm:text-base md:text-lg text-blue-100 mb-6 sm:mb-8 font-normal max-w-xl mx-auto leading-relaxed">
-            Tinggalkan cara manual. Beralih ke sistem digital yang cepat, modern, dan 100% gratis.
+            Tinggalin cara ribet dan kertas tercecer. Mulai pakai KitaAtur sekarang, 100% gratis Rp 0.
           </p>
           <Link href="/register" className="inline-block bg-white text-blue-600 hover:bg-slate-50 text-sm sm:text-base font-bold px-7 py-3 sm:px-9 sm:py-3.5 rounded-full shadow-lg transition-all hover:scale-105 active:scale-95">
-            Daftar Sekarang - Gratis
+            Yuk, Daftar Gratis
           </Link>
-          <p className="mt-4 text-xs sm:text-sm text-blue-200 font-normal">Tidak perlu kartu kredit • Setup kurang dari 2 menit</p>
+          <p className="mt-4 text-xs sm:text-sm text-blue-200 font-normal">Tanpa kartu kredit • Setup gak sampai 2 menit</p>
         </div>
       </section>
 
@@ -1046,13 +1159,15 @@ export default function Home() {
           <div className="flex flex-col gap-4 md:pl-10">
             <h4 className="text-slate-900 font-bold mb-2">Tautan Penting</h4>
             <div className="flex flex-col gap-3 text-sm font-medium">
+              <Link href="/pricing" className="hover:text-blue-600 transition-colors">
+                Harga & Add-on
+              </Link>
               <Link href="/changelog" className="hover:text-blue-600 transition-colors">
                 Changelog
               </Link>
               <Link href="/privacy" className="hover:text-blue-600 transition-colors">Kebijakan Privasi</Link>
               <Link href="/terms" className="hover:text-blue-600 transition-colors">Syarat & Ketentuan</Link>
               <Link href="#unduh" className="hover:text-blue-600 transition-colors">Unduh Aplikasi (.apk & .exe)</Link>
-              <Link href="/school" className="hover:text-blue-600 transition-colors">Portal Siswa</Link>
               <Link href="#faq" className="hover:text-blue-600 transition-colors">FAQ</Link>
             </div>
           </div>

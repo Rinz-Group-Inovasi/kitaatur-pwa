@@ -365,9 +365,9 @@ export default function OrganizationMembersPage() {
           </Link>
           <h1 className="text-3xl font-extrabold text-slate-900 flex items-center gap-2.5">
             <Users className="h-8 w-8 text-blue-600" />
-            Manajemen Anggota
+            Daftar Anggota
           </h1>
-          <p className="text-slate-500 font-medium text-sm mt-0.5">Kelola struktur kepengurusan dan anggota organisasi Anda.</p>
+          <p className="text-slate-500 font-medium text-sm mt-0.5">Atur peran pengurus dan pantau anggota aktif organisasimu di sini.</p>
         </div>
 
         <div className="flex items-center gap-2">

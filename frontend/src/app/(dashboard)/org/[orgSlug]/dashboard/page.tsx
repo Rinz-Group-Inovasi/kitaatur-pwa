@@ -35,6 +35,7 @@ import {
 } from '@phosphor-icons/react'
 import QuickOnboardingWizard from '@/components/dashboard/QuickOnboardingWizard'
 import { SpotlightTour, type TourStep } from '@/components/ui/SpotlightTour'
+import { DuesQrisPayModal } from '@/components/financial/DuesQrisPayModal'
 
 interface Goal {
   id: string
@@ -85,10 +86,16 @@ export default function OrgDashboardPage() {
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false)
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0)
   const [trialInfo, setTrialInfo] = useState<any>(null)
+  const [kasQrisEnabled, setKasQrisEnabled] = useState(false)
+  const [showQrisModal, setShowQrisModal] = useState(false)
 
   // Load custom shortcuts from localStorage
   useEffect(() => {
     if (!orgSlug) return
+    api
+      .get(`/org-financial/${orgSlug}/kas-digital`)
+      .then((res) => setKasQrisEnabled(Boolean(res.data?.activation?.enabled)))
+      .catch(() => {})
     try {
       const saved = localStorage.getItem(`kitaatur_shortcuts_${orgSlug}`)
       if (saved) {
@@ -123,23 +130,23 @@ export default function OrgDashboardPage() {
   const dashboardTourSteps: TourStep[] = [
     {
       target: '[data-tour="tour-hero-slider"]',
-      title: 'Ringkasan Kas & Agenda',
-      description: 'Pantau saldo kas organisasi, status keuangan real-time, dan agenda kegiatan terdekat dalam satu kartu ringkas.'
+      title: 'Pantau Kas & Agenda',
+      description: 'Cek saldo kas organisasi, kondisi keuangan real-time, dan jadwal kegiatan terdekat langsung di satu kartu.'
     },
     {
       target: '[data-tour="tour-shortcut-attendance_bantu"]',
       title: 'Bantu Absen (1 HP)',
-      description: 'Fitur utama untuk presensi cepat di sekolah: sekretaris mendata kehadiran siswa sekaligus dalam 1 HP tanpa siswa wajib bawa gawai.'
+      description: 'Pas banget buat absen cepat di sekolah: sekretaris cukup pakai 1 HP buat catat kehadiran semua anggota tanpa wajib bawa gawai.'
     },
     {
       target: '[data-tour="tour-shortcut-financial_dues"]',
-      title: 'Uang Kas & Tagihan WA',
-      description: 'Kelola catatan iuran kas anggota. Anda bisa mengirimkan pengingat tagihan otomatis ke WhatsApp anggota dengan 1-klik.'
+      title: 'Uang Kas & Bayar QRIS',
+      description: 'Atur iuran kas anggota, kirim pengingat WA 1-klik, dan terima bayar kas QRIS langsung di aplikasi.'
     },
     {
       target: '[data-tour="tour-shortcut-attendance_sessions"]',
-      title: 'Pusat Alat Presensi',
-      description: 'Buka sesi rapat/latihan instan dalam 15 detik, validasi surat izin dokter, dan kelola jadwal otomatis mingguan.'
+      title: 'Pusat Presensi',
+      description: 'Buka sesi rapat atau latihan cuma 15 detik, cek surat izin, dan atur jadwal rutin mingguan.'
     }
   ]
 
@@ -763,10 +770,10 @@ export default function OrgDashboardPage() {
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900">
-                  Organisasi Baru? Belum mengatur uang kas atau jadwal presensi?
+                  Baru bikin organisasi? Yuk atur kas & jadwal presensi dulu!
                 </p>
                 <p className="text-xs text-slate-500 font-medium mt-0.5">
-                  Selesaikan panduan setup kilat 3 langkah agar sistem berjalan otomatis dalam 1 menit.
+                  Ikutin 3 langkah cepat ini biar sistem organisasimu langsung jalan otomatis dalam 1 menit.
                 </p>
               </div>
             </div>
@@ -774,7 +781,7 @@ export default function OrgDashboardPage() {
               onClick={() => setShowOnboarding(true)}
               className="w-full sm:w-auto px-5 py-3 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold text-xs rounded-xl transition-all shadow-md shadow-blue-500/20 shrink-0 flex items-center justify-center gap-2"
             >
-              <span>Mulai Setup Kilat (1 Menit)</span>
+              <span>Mulai Setup Kilat</span>
               <ChevronRight size={14} weight="bold" />
             </button>
           </div>
@@ -881,27 +888,50 @@ export default function OrgDashboardPage() {
 
         {/* Status Kas Pribadi */}
         {targetAmount > 0 && (
-          <div className={`mt-6 mb-6 p-5 rounded-3xl border shadow-sm flex items-center justify-between ${myTunggakan > 0 ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}>
+          <div className={`mt-6 mb-6 p-5 rounded-3xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${myTunggakan > 0 ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}>
             <div className="flex items-center gap-4">
-              <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold shadow-sm ${myTunggakan > 0 ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600'}`}>
+              <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold shadow-sm shrink-0 ${myTunggakan > 0 ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600'}`}>
                 {myTunggakan > 0 ? <AlertCircle className="w-6 h-6" /> : <CheckCircle2 className="w-6 h-6" />}
               </div>
               <div>
-                <h3 className={`font-bold text-lg ${myTunggakan > 0 ? 'text-rose-900' : 'text-emerald-900'}`}>Status Uang Kas Anda</h3>
+                <h3 className={`font-bold text-lg ${myTunggakan > 0 ? 'text-rose-900' : 'text-emerald-900'}`}>Status Uang Kasmu</h3>
                 <p className={`text-sm font-medium ${myTunggakan > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
                   {myTunggakan > 0 
-                    ? `Anda memiliki tunggakan sebesar ${formatRupiah(myTunggakan)}` 
-                    : 'Uang kas Anda lunas!'}
+                    ? `Kamu masih ada tunggakan kas ${formatRupiah(myTunggakan)} nih` 
+                    : 'Mantap, uang kasmu udah lunas!'}
                 </p>
               </div>
             </div>
             {myTunggakan > 0 && (
-              <div className="hidden md:flex bg-rose-200 text-rose-800 font-bold text-xs px-4 py-2 rounded-full">
-                Hubungi Bendahara
-              </div>
+              kasQrisEnabled ? (
+                <button
+                  type="button"
+                  onClick={() => setShowQrisModal(true)}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-[#0087FF] hover:bg-[#006BD1] text-white font-bold text-xs px-5 py-2.5 rounded-full shadow-sm transition-colors shrink-0"
+                >
+                  <QrCode className="w-4 h-4" />
+                  <span>Bayar Kas Sekarang</span>
+                </button>
+              ) : (
+                <Link
+                  href={effectiveRole === 'bendahara' ? `/org/${orgSlug}/financial/qris-activate` : `/org/${orgSlug}/financial/dues`}
+                  className="min-h-[44px] inline-flex items-center justify-center bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-5 py-2.5 rounded-full shadow-sm transition-colors shrink-0"
+                >
+                  {effectiveRole === 'bendahara' ? 'Aktifkan Kas QRIS' : 'Lihat Tagihan Kas'}
+                </Link>
+              )
             )}
           </div>
         )}
+
+        <DuesQrisPayModal
+          isOpen={showQrisModal}
+          onClose={() => setShowQrisModal(false)}
+          orgSlug={orgSlug}
+          defaultAmount={myTunggakan > 0 ? myTunggakan : targetAmount}
+          presets={targetAmount > 0 ? [targetAmount, targetAmount * 2] : [10000, 20000, 50000]}
+          onPaidSuccess={() => setRefreshTrigger((prev) => prev + 1)}
+        />
 
         {/* Akses Cepat Header & Controls */}
         <div className="mt-8 mb-3 flex items-center justify-between gap-2">

@@ -1,5 +1,11 @@
 import { Request, Response } from 'express'
 import { prisma } from '../config/db'
+import {
+  computeInBioStatus,
+  ensureWorkspaceQuota,
+  getWorkspaceQuotaSummary,
+  QUOTA_DEFAULTS
+} from '../services/quota.service'
 import { sendBroadcastWebPush } from './notification.controller'
 import { clearSubCache } from '../middleware/subscription.middleware'
 
@@ -187,55 +193,40 @@ export async function grantSubscription(req: Request, res: Response) {
   }
 }
 
-// 3b. Get All Organizations Expiration & Subscription Details
+// 3b. Get All Organizations Freemium Quota, Add-ons & In-Bio Status (replaces legacy expirations view)
 export async function getOrgExpirationsAdmin(req: Request, res: Response) {
   try {
     const orgs = await prisma.organizations.findMany({
       include: {
+        workspace_quota: true,
         parent: {
           select: {
             id: true,
             name: true,
             slug: true,
             family_code: true,
-            owner: {
-              include: {
-                subscriptions: {
-                  where: { status: 'active' },
-                  orderBy: { created_at: 'desc' }
-                }
-              }
-            }
+            workspace_quota: true
           }
         },
         children: {
           select: {
             id: true,
             name: true,
-            slug: true
+            slug: true,
+            workspace_quota: true
           }
         },
         owner: {
-          include: {
-            subscriptions: {
-              orderBy: { created_at: 'desc' }
-            }
-          }
-        },
-        organization_members: {
-          include: {
-            profile: {
-              include: {
-                subscriptions: {
-                  orderBy: { created_at: 'desc' }
-                }
-              }
-            }
+          select: {
+            id: true,
+            full_name: true,
+            email: true
           }
         },
         _count: {
           select: {
             organization_members: true,
+            children: true,
             school_links_as_school: true
           }
         }
@@ -243,103 +234,53 @@ export async function getOrgExpirationsAdmin(req: Request, res: Response) {
       orderBy: { created_at: 'desc' }
     })
 
-    const now = new Date()
+    // Precompute shared family storage usage per root org in O(N)
+    const poolUsageByRoot = new Map<string, number>()
+    for (const org of orgs) {
+      const rootId = org.parent_id || org.id
+      const ownBytes =
+        Number(org.workspace_quota?.media_storage_bytes || 0) +
+        Number(org.workspace_quota?.data_storage_bytes || 0)
+      poolUsageByRoot.set(rootId, (poolUsageByRoot.get(rootId) || 0) + ownBytes)
+    }
 
     const results = orgs.map((org) => {
-      const isSchool = org.is_edu || ((org._count?.school_links_as_school || 0) > 0)
-      const owner = org.owner
+      const isSchool = Boolean(org.is_edu || (org._count?.school_links_as_school || 0) > 0)
+      const isBranch = Boolean(org.parent_id && org.parent)
+      const q = org.workspace_quota
+      const storageQ = isBranch ? org.parent?.workspace_quota || q : q
 
-      // Collect owner's subscriptions
-      const ownerSubs = owner?.subscriptions || []
+      const isUnlimited = Boolean(q?.is_unlimited_override)
+      const isStorageUnlimited = Boolean(storageQ?.is_unlimited_override)
 
-      // Also collect member subscriptions (if secretary/treasurer purchased for this org)
-      const memberSubs: any[] = []
-      if (org.organization_members) {
-        for (const m of org.organization_members) {
-          if (m.profile_id !== org.owner_id && m.profile?.subscriptions?.length) {
-            for (const s of m.profile.subscriptions) {
-              memberSubs.push({
-                ...s,
-                purchased_by_member: {
-                  email: m.profile.email,
-                  name: m.profile.full_name,
-                  role: m.role
-                }
-              })
-            }
-          }
-        }
-      }
+      const membersUsed = org._count?.organization_members || 0
+      const extraMembers = Number(q?.extra_member_slots || 0)
+      const memberLimit = QUOTA_DEFAULTS.BASE_MEMBER_LIMIT + extraMembers
+      const memberPercent = isUnlimited ? 0 : Math.min(100, Math.round((membersUsed / memberLimit) * 100))
 
-      const allSubs = [...ownerSubs, ...memberSubs]
+      const rootId = org.parent_id || org.id
+      const ownBytes = Number(q?.media_storage_bytes || 0) + Number(q?.data_storage_bytes || 0)
+      const poolUsedBytes = poolUsageByRoot.get(rootId) || ownBytes
+      const extraStorageBytes = Number(storageQ?.extra_storage_bytes || 0)
+      const limitStorageBytes = QUOTA_DEFAULTS.BASE_STORAGE_BYTES + extraStorageBytes
+      const storagePercent = isStorageUnlimited
+        ? 0
+        : Math.min(100, Math.round((poolUsedBytes / limitStorageBytes) * 100))
 
-      // Prefer non-expired active sub, then any active sub, then latest created
-      const activeSub = allSubs.find((s) => s.status === 'active' && new Date(s.expires_at) >= now)
-        || allSubs.find((s) => s.status === 'active')
-        || allSubs[0]
-        || null
+      const famUsed = isBranch ? 0 : org._count?.children || 0
+      const extraFam = isBranch ? 0 : Number(q?.extra_fam_link_slots || 0)
+      const famLimit = isBranch ? 0 : QUOTA_DEFAULTS.BASE_FAM_LINK_LIMIT + extraFam
 
-      let status = 'free'
-      let planType = 'free'
-      let startsAt: Date | null = null
-      let expiresAt: Date | null = null
-      let daysLeft: number | null = null
-      let hoursLeft: number | null = null
-      let isExpired = false
-      let subscriptionId: string | null = null
+      const inBio = computeInBioStatus(q?.in_bio_expires_at, q?.in_bio_grace_until, isUnlimited)
 
-      if (!owner && !activeSub) {
-        status = 'no_owner'
-        planType = isSchool ? 'school_admin' : 'free'
-      } else if (activeSub) {
-        subscriptionId = activeSub.id
-        planType = activeSub.plan_type || 'plus'
-        startsAt = activeSub.starts_at
-        expiresAt = activeSub.expires_at
+      const hasAddon = extraMembers > 0 || extraStorageBytes > 0 || extraFam > 0 || inBio.status !== 'inactive'
+      const isNearLimit = !isUnlimited && (memberPercent >= 80 || storagePercent >= 80)
 
-        const expDate = new Date(activeSub.expires_at)
-        const diffMs = expDate.getTime() - now.getTime()
-        daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
-        hoursLeft = Math.ceil(diffMs / (1000 * 60 * 60))
-
-        if (activeSub.status !== 'active' || diffMs < 0) {
-          isExpired = true
-          status = 'expired'
-        } else if (daysLeft <= 7) {
-          status = 'expiring_soon'
-        } else {
-          status = 'active'
-        }
-      } else {
-        status = 'free'
-        planType = isSchool ? 'school_free' : 'personal_free'
-      }
-
-      // Check Family Link details (Branch linked to Parent OR Induk with family_code)
-      const isFamilyBranch = Boolean(org.parent_id && org.parent)
-      const parentFamilyCode = org.parent?.family_code || null
-      const selfFamilyCode = org.family_code || null
-      const familyCode = parentFamilyCode || selfFamilyCode || null
-      const isLinkedFamily = isFamilyBranch
-
-      // If this org is a branch linked to Induk Family, inherit Induk's active status
-      if (isLinkedFamily && org.parent?.owner?.subscriptions) {
-        const parentActiveSub = org.parent.owner.subscriptions.find(
-          (s: any) => s.status === 'active' && new Date(s.expires_at) >= now
-        )
-
-        if (parentActiveSub) {
-          status = 'active'
-          planType = parentActiveSub.plan_type || 'family'
-          startsAt = parentActiveSub.starts_at
-          expiresAt = parentActiveSub.expires_at
-          const expDate = new Date(parentActiveSub.expires_at)
-          const diffMs = expDate.getTime() - now.getTime()
-          daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
-          hoursLeft = Math.ceil(diffMs / (1000 * 60 * 60))
-          isExpired = false
-        }
-      }
+      let status: 'unlimited' | 'near_limit' | 'in_bio_grace' | 'addon_active' | 'freemium' = 'freemium'
+      if (isUnlimited) status = 'unlimited'
+      else if (inBio.status === 'grace_period') status = 'in_bio_grace'
+      else if (isNearLimit) status = 'near_limit'
+      else if (hasAddon) status = 'addon_active'
 
       return {
         id: org.id,
@@ -350,50 +291,51 @@ export async function getOrgExpirationsAdmin(req: Request, res: Response) {
         is_school: isSchool,
         created_at: org.created_at,
         owner_id: org.owner_id,
-        owner_name: owner?.full_name || null,
-        owner_email: owner?.email || null,
-        purchased_by_member: (activeSub as any)?.purchased_by_member || null,
-        members_count: org._count?.organization_members || 0,
-        linked_schools_count: org._count?.school_links_as_school || 0,
-        plan_type: planType,
-        status, // 'active' | 'expiring_soon' | 'expired' | 'free' | 'no_owner'
-        starts_at: startsAt,
-        expires_at: expiresAt,
-        days_left: daysLeft,
-        hours_left: hoursLeft,
-        is_expired: isExpired,
-        subscription_id: subscriptionId,
-        all_subscriptions_count: allSubs.length,
-        // Family Link fields
-        is_linked_family: isLinkedFamily,
-        family_code: familyCode,
+        owner_name: org.owner?.full_name || null,
+        owner_email: org.owner?.email || null,
+        status,
+        is_unlimited_override: isUnlimited,
+        is_branch: isBranch,
+        is_linked_family: isBranch,
+        family_code: org.parent?.family_code || org.family_code || null,
         parent_id: org.parent_id || null,
         parent_name: org.parent?.name || null,
-        parent_slug: org.parent?.slug || null
+        parent_slug: org.parent?.slug || null,
+        members_count: membersUsed,
+        member_limit: memberLimit,
+        extra_member_slots: extraMembers,
+        member_percent: memberPercent,
+        storage_used_bytes: poolUsedBytes,
+        storage_own_bytes: ownBytes,
+        storage_limit_bytes: limitStorageBytes,
+        extra_storage_mb: Math.round(extraStorageBytes / (1024 * 1024)),
+        extra_storage_gb: Number((extraStorageBytes / (1024 * 1024 * 1024)).toFixed(2)),
+        storage_percent: storagePercent,
+        storage_shared_from_parent: isBranch,
+        storage_shared_with_branches: !isBranch && famUsed > 0,
+        fam_links_used: famUsed,
+        fam_links_limit: famLimit,
+        extra_fam_link_slots: extraFam,
+        in_bio: inBio
       }
     })
 
-    // Urgency sorting: expiring_soon -> expired -> active -> free -> no_owner
+    const priority: Record<string, number> = {
+      near_limit: 1,
+      in_bio_grace: 2,
+      addon_active: 3,
+      freemium: 4,
+      unlimited: 5
+    }
     results.sort((a, b) => {
-      const priority: Record<string, number> = {
-        expiring_soon: 1,
-        expired: 2,
-        active: 3,
-        free: 4,
-        no_owner: 5
-      }
       const pDiff = (priority[a.status] || 99) - (priority[b.status] || 99)
       if (pDiff !== 0) return pDiff
-
-      if (a.days_left !== null && b.days_left !== null) {
-        return a.days_left - b.days_left
-      }
-      return 0
+      return b.member_percent - a.member_percent
     })
 
     return res.status(200).json(results)
   } catch (err: any) {
-    console.error('Error fetching org expirations:', err)
+    console.error('Error fetching admin workspace quotas:', err)
     return res.status(500).json({ error: 'Internal Server Error' })
   }
 }
@@ -836,6 +778,65 @@ export async function updateSystemAppInfo(req: Request, res: Response) {
   } catch (err: any) {
     console.error('Error updating system app info:', err)
     return res.status(500).json({ error: 'Gagal memperbarui pengaturan sistem aplikasi.' })
+  }
+}
+
+// 14. Admin: Kelola & Override Kuota Workspace (Freemium + Add-ons)
+export async function adjustWorkspaceQuotaAdmin(req: Request, res: Response) {
+  const {
+    org_id,
+    extra_member_slots,
+    extra_storage_mb,
+    extra_storage_gb,
+    extra_fam_link_slots,
+    in_bio_days,
+    is_unlimited_override
+  } = req.body || {}
+
+  if (!org_id) {
+    return res.status(400).json({ error: 'org_id wajib diisi' })
+  }
+
+  try {
+    await ensureWorkspaceQuota(prisma, org_id)
+    const current = await prisma.workspace_quotas.findUnique({ where: { organization_id: org_id } })
+    if (!current) {
+      return res.status(404).json({ error: 'Workspace quota tidak ditemukan' })
+    }
+
+    const nextData: any = { updated_at: new Date() }
+    if (extra_member_slots !== undefined) {
+      nextData.extra_member_slots = Math.max(0, Math.floor(Number(extra_member_slots)))
+    }
+    if (extra_storage_mb !== undefined) {
+      nextData.extra_storage_bytes = BigInt(Math.max(0, Math.round(Number(extra_storage_mb) * 1024 * 1024)))
+    } else if (extra_storage_gb !== undefined) {
+      nextData.extra_storage_bytes = BigInt(Math.max(0, Math.round(Number(extra_storage_gb) * 1024 * 1024 * 1024)))
+    }
+    if (extra_fam_link_slots !== undefined) {
+      nextData.extra_fam_link_slots = Math.max(0, Math.floor(Number(extra_fam_link_slots)))
+    }
+    if (is_unlimited_override !== undefined) {
+      nextData.is_unlimited_override = Boolean(is_unlimited_override)
+    }
+    if (in_bio_days !== undefined && Number(in_bio_days) > 0) {
+      const now = new Date()
+      const base = current.in_bio_expires_at && current.in_bio_expires_at > now ? current.in_bio_expires_at : now
+      const exp = new Date(base.getTime() + Number(in_bio_days) * 24 * 60 * 60 * 1000)
+      nextData.in_bio_expires_at = exp
+      nextData.in_bio_grace_until = new Date(exp.getTime() + QUOTA_DEFAULTS.IN_BIO_GRACE_DAYS * 24 * 60 * 60 * 1000)
+    }
+
+    await prisma.workspace_quotas.update({
+      where: { organization_id: org_id },
+      data: nextData
+    })
+
+    const summary = await getWorkspaceQuotaSummary(org_id)
+    return res.status(200).json({ success: true, quota: summary })
+  } catch (err: any) {
+    console.error('Error adjusting workspace quota:', err)
+    return res.status(500).json({ error: 'Gagal memperbarui kuota workspace', details: err.message })
   }
 }
 

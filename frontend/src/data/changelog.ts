@@ -13,6 +13,40 @@ export interface Release {
 
 export const changelogData: Release[] = [
   {
+    version: 'v3.0.0',
+    date: '12 Desember 2026',
+    title: 'Freemium + Add-ons, Bayar Kas QRIS KitaPay & Ekspor Presensi Matriks',
+    description: 'Semua fitur inti gratis Rp 0 dengan add-on kapasitas fleksibel, bayar iuran kas via QRIS in-app lengkap dengan tarik dana Bendahara Rp 0, serta pembaruan tampilan & ekspor Excel.',
+    sections: [
+      {
+        category: 'Fitur Baru',
+        items: [
+          'Skema Freemium Rp 0: seluruh fitur inti terbuka penuh dengan kuota dasar 30 member (tamu QR tidak dihitung), 50 MB penyimpanan, 3 Fam Link, dan maksimal 2 workspace gratis sebagai Ketua/Pembuat.',
+          'Add-on Ekspansi Kapasitas: tambah slot Member (+10), Penyimpanan (+250 MB), Fam Link (+3 cabang), dan In-Bio Link Khusus langsung via QRIS KitaPay.',
+          'Bayar Kas In-App via QRIS KitaPay: anggota bayar kas langsung di aplikasi, 100% masuk utuh dan otomatis tercatat di buku kas.',
+          'Aktivasi & Log Ketentuan Bendahara: fitur Kas QRIS diaktifkan atau dinonaktifkan oleh Bendahara lewat halaman penuh Syarat & Ketentuan dengan log persetujuan digital.',
+          'Penarikan Dana Bendahara Gratis (Rp 0): cairkan saldo kas yang sudah settle (H+1 pukul 12.00 WIB) ke Bank Jago, SeaBank, DANA, atau GoPay pada jam kerja Senin–Jumat 09.00–20.00 WIB.',
+          'Pemisahan Sumber Dana QRIS vs Catat Manual: riwayat kas dan ringkasan saldo memisahkan dana QRIS terverifikasi dari input manual Bendahara.'
+        ]
+      },
+      {
+        category: 'Peningkatan',
+        items: [
+          'Pembaruan Landing Page & Copywriting Gaya Gojek: bahasa lebih akrab, bagian Kas Digital QRIS, serta daftar kuota & add-on yang transparan.',
+          'Social Proof Beranimasi: angka statistik counting otomatis dan marquee logo ekskul SMAN 2 Babelan.',
+          'SEO Sitelinks & Banner OpenGraph 1200x630: preview tautan WhatsApp/sosial media lebih rapi dan struktur index Google lebih lengkap.',
+          'Ekspor Excel Presensi Matriks: agenda tersusun ke samping dengan baris tanggal di bawah header serta status hadir dan waktu kehadiran per anggota.'
+        ]
+      },
+      {
+        category: 'Perbaikan',
+        items: [
+          'Perbaikan scroll-to-top otomatis saat berpindah halaman di dasbor organisasi, pengaturan, dan admin.'
+        ]
+      }
+    ]
+  },
+  {
     version: 'v2.6.0',
     date: '11 November 2026',
     title: 'Aplikasi Android (.APK), Desktop Windows (.EXE) & Tampilan Hero Interaktif',

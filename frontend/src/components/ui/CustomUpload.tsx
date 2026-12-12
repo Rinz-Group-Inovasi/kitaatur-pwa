@@ -1,6 +1,8 @@
 'use client'
 import React, { useState, useRef } from 'react'
+import { usePathname } from 'next/navigation'
 import { ImageSquare, CircleNotch, X, CloudArrowUp } from '@phosphor-icons/react'
+import { detectOrgSlugFromPath, uploadWorkspaceFile } from '@/lib/storage-upload'
 
 interface CustomUploadProps {
   onUpload: (url: string) => void
@@ -8,43 +10,47 @@ interface CustomUploadProps {
   preset?: string
   className?: string
   isCircular?: boolean // Untuk foto profil (bulat)
+  orgSlug?: string
+  module?: string
 }
 
-export function CustomUpload({ onUpload, label = "Unggah Gambar", preset = "appweb", className = "", isCircular = false }: CustomUploadProps) {
+export function CustomUpload({
+  onUpload,
+  label = 'Unggah Gambar',
+  preset = 'appweb',
+  className = '',
+  isCircular = false,
+  orgSlug,
+  module = 'general'
+}: CustomUploadProps) {
+  const pathname = usePathname()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [dragActive, setDragActive] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  const resolvedOrgSlug = orgSlug ?? detectOrgSlugFromPath(pathname)
+
   const uploadFile = async (file: File) => {
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setError('Harap unggah file gambar')
+    if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+      setError('Harap unggah file gambar atau PDF')
       return
     }
 
     setLoading(true)
     setError('')
-    
+
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('upload_preset', process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || preset)
-
-      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'djkkckmig'
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-        method: 'POST',
-        body: formData
+      const result = await uploadWorkspaceFile(file, {
+        orgSlug: resolvedOrgSlug,
+        module,
+        preset
       })
-
-      const data = await res.json()
-      if (data.secure_url) {
-        onUpload(data.secure_url)
-      } else {
-        throw new Error(data.error?.message || 'Gagal mengunggah gambar')
-      }
+      onUpload(result.secureUrl)
     } catch (err: any) {
-      setError(err.message)
+      const msg = err?.response?.data?.error || err?.message || 'Gagal mengunggah file'
+      setError(msg)
     } finally {
       setLoading(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -70,9 +76,9 @@ export function CustomUpload({ onUpload, label = "Unggah Gambar", preset = "appw
   const handleDrag = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     e.stopPropagation()
-    if (e.type === "dragenter" || e.type === "dragover") {
+    if (e.type === 'dragenter' || e.type === 'dragover') {
       setDragActive(true)
-    } else if (e.type === "dragleave") {
+    } else if (e.type === 'dragleave') {
       setDragActive(false)
     }
   }
@@ -96,7 +102,7 @@ export function CustomUpload({ onUpload, label = "Unggah Gambar", preset = "appw
           className="hidden"
         />
         {error && (
-          <div className="absolute top-full mt-2 w-max left-1/2 -translate-x-1/2 text-xs text-rose-500 font-medium bg-rose-50 px-2 py-1 rounded">
+          <div className="absolute top-full mt-2 w-max max-w-[220px] left-1/2 -translate-x-1/2 text-xs text-rose-600 font-medium bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-lg shadow-sm z-20">
             {error}
           </div>
         )}
@@ -108,10 +114,10 @@ export function CustomUpload({ onUpload, label = "Unggah Gambar", preset = "appw
     <div className={`w-full ${className}`}>
       <div
         className={`relative flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-2xl transition-colors ${
-          dragActive 
-            ? 'border-blue-500 bg-blue-50/50' 
-            : error 
-              ? 'border-rose-300 bg-rose-50' 
+          dragActive
+            ? 'border-blue-500 bg-blue-50/50'
+            : error
+              ? 'border-rose-300 bg-rose-50'
               : 'border-slate-300 hover:border-blue-400 bg-slate-50 hover:bg-slate-100/50'
         }`}
         onDragEnter={handleDrag}
@@ -123,15 +129,15 @@ export function CustomUpload({ onUpload, label = "Unggah Gambar", preset = "appw
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf"
           onChange={handleChange}
           className="hidden"
         />
-        
+
         {loading ? (
           <div className="flex flex-col items-center gap-3">
             <CircleNotch className="w-8 h-8 text-blue-500 animate-spin" />
-            <span className="text-sm font-medium text-slate-500">Mengunggah...</span>
+            <span className="text-sm font-medium text-slate-500">Memeriksa kuota & mengunggah...</span>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 cursor-pointer">
@@ -143,16 +149,16 @@ export function CustomUpload({ onUpload, label = "Unggah Gambar", preset = "appw
                 {label}
               </span>
               <p className="text-xs text-slate-500 mt-1">
-                Klik atau seret file ke sini (maks. 5MB)
+                Klik atau seret file ke sini (maks. 10MB)
               </p>
             </div>
           </div>
         )}
       </div>
-      
+
       {error && (
-        <p className="text-xs font-semibold text-rose-500 mt-2 flex items-center gap-1">
-          <X className="w-3 h-3" /> {error}
+        <p className="text-xs font-semibold text-rose-600 mt-2 flex items-center gap-1">
+          <X className="w-3.5 h-3.5 shrink-0" /> {error}
         </p>
       )}
     </div>

@@ -117,14 +117,19 @@ export default function PaymentPage() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center pt-12 p-6">
       <div className="w-full max-w-md">
-        <Link href="/personal/settings/subscription" className="inline-flex items-center gap-2 text-slate-500 hover:text-slate-900 mb-6 text-sm font-medium">
+        <Link
+          href={sub.organization_slug ? `/org/${sub.organization_slug}/settings` : '/personal/settings/subscription'}
+          className="inline-flex items-center gap-2 text-slate-500 hover:text-slate-900 mb-6 text-sm font-medium"
+        >
           <ArrowLeft className="w-4 h-4" />
-          Kembali ke Pengaturan
+          {sub.organization_slug ? `Kembali ke ${sub.organization_name || 'Workspace'}` : 'Kembali ke Pengaturan'}
         </Link>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-gradient-to-r from-[#0087FF] via-[#0077E6] to-[#01C4FB] p-6 text-white text-center">
-            <h2 className="text-xl font-bold mb-1">Tagihan Langganan</h2>
+            <h2 className="text-xl font-bold mb-1">
+              {sub.is_addon ? 'Tagihan Add-on Workspace' : 'Tagihan Langganan'}
+            </h2>
             <p className="text-white/80 text-sm">Order ID: {sub.kitapay_transaction_id || sub.id}</p>
           </div>
 
@@ -165,8 +170,14 @@ export default function PaymentPage() {
 
               return (
                 <div className="space-y-3 mb-8">
+                  {sub.organization_name && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-500">Workspace</span>
+                      <span className="font-bold text-slate-900">{sub.organization_name}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">Paket</span>
+                    <span className="text-slate-500">{sub.is_addon ? 'Add-on' : 'Paket'}</span>
                     <span className="font-medium text-slate-900 capitalize">
                       {isTrial ? 'KitaAtur Plus (Trial 7 Hari)' : sub.plan_type.replace('-', ' ')}
                     </span>

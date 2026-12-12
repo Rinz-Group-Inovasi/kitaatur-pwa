@@ -42,6 +42,8 @@ interface Summary {
   income: number
   expense: number
   balance: number
+  qrisIncome?: number
+  manualIncome?: number
 }
 
 interface Record {
@@ -53,6 +55,7 @@ interface Record {
   transaction_date: string
   created_at: string
   receipt_url?: string | null
+  source?: 'qris' | 'manual' | string
 }
 
 interface ChartItem {
@@ -575,6 +578,53 @@ export default function OrgFinancialPage() {
             </div>
           </div>
 
+          {/* Sumber Dana Masuk Breakdown: QRIS KitaPay vs Catat Manual */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-white border border-blue-200/80 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#0087FF] mb-1">
+                  QRIS KitaPay (Terverifikasi Sistem)
+                </span>
+                <p className="text-lg font-bold text-slate-900">
+                  {formatRupiah(
+                    summary.qrisIncome ??
+                      records
+                        .filter((r) => r.type === 'income' && r.source === 'qris')
+                        .reduce((acc, r) => acc + parseFloat(r.amount || '0'), 0)
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Dana masuk lewat scan QRIS, siap tarik di Kas Digital.
+                </p>
+              </div>
+              <Link
+                href={`/org/${orgSlug}/financial/withdraw`}
+                className="min-h-[36px] px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#0087FF] text-xs font-bold rounded-xl shrink-0 inline-flex items-center"
+              >
+                Kas Digital
+              </Link>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 mb-1">
+                  Dicatat Manual Bendahara
+                </span>
+                <p className="text-lg font-bold text-slate-900">
+                  {formatRupiah(
+                    summary.manualIncome ??
+                      records
+                        .filter((r) => r.type === 'income' && r.source !== 'qris')
+                        .reduce((acc, r) => acc + parseFloat(r.amount || '0'), 0)
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Uang tunai atau transfer di luar QRIS KitaPay.
+                </p>
+              </div>
+            </div>
+          </div>
+
           {/* Recharts chart */}
           <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-6">
             <h3 className="text-lg font-bold text-slate-900 mb-2">Statistik Kas 6 Bulan Terakhir</h3>
@@ -609,8 +659,17 @@ export default function OrgFinancialPage() {
                         {record.type === 'income' ? <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6" /> : <TrendingDown className="w-5 h-5 sm:w-6 sm:h-6" />}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 mb-0.5 sm:mb-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-0.5 sm:mb-1">
                           <span className="font-bold text-slate-900 text-sm sm:text-base truncate block">{record.category}</span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                              record.source === 'qris'
+                                ? 'bg-blue-50 text-[#0087FF]'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {record.source === 'qris' ? 'QRIS KitaPay' : 'Catat Manual'}
+                          </span>
                         </div>
                         <p className="text-xs sm:text-sm text-slate-500 truncate block w-full">{record.description || 'Tanpa keterangan'}</p>
                       </div>

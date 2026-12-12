@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 
 import { useEffect, useState } from 'react'
 import { api, supabase } from '@/lib/api'
+import { uploadWorkspaceFile } from '@/lib/storage-upload'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Clock, RefreshCw, Filter, X, History, Download, Compass, Upload, FileText, CheckCircle, AlertCircle, Eye, Loader2 } from 'lucide-react'
 import Link from 'next/link'
@@ -187,106 +188,238 @@ export default function AttendanceHistoryPage() {
     }
 
     const sessionName = selectedSession ? (sessions.find(s => s.id === selectedSession)?.title || 'Sesi') : 'Semua Agenda';
-    
+
     const ExcelJS = (await import('exceljs')).default
     const { saveAs } = (await import('file-saver')).default
 
-    // Inisialisasi Workbook
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Rekap Presensi');
 
-    // Styling Header
+    const thinBorder = {
+      top: { style: 'thin' as const },
+      left: { style: 'thin' as const },
+      bottom: { style: 'thin' as const },
+      right: { style: 'thin' as const }
+    };
+
+    // 1. Kumpulkan daftar agenda secara kronologis (kesamping)
+    const sessionMap = new Map<string, { id: string; title: string; dateValue: string | null }>();
+    const sourceSessions = selectedSession
+      ? sessions.filter(s => s.id === selectedSession)
+      : sessions;
+
+    sourceSessions.forEach((s) => {
+      sessionMap.set(s.id, {
+        id: s.id,
+        title: s.title || 'Sesi Tanpa Nama',
+        dateValue: s.start_time || s.created_at || null
+      });
+    });
+
+    records.forEach((r) => {
+      const sid = r.session_id || r.session?.id;
+      if (sid && !sessionMap.has(sid)) {
+        sessionMap.set(sid, {
+          id: sid,
+          title: r.session?.title || 'Sesi Tanpa Nama',
+          dateValue: r.session?.start_time || r.check_in_time || null
+        });
+      }
+    });
+
+    const orderedAgendas = Array.from(sessionMap.values()).sort((a, b) => {
+      const ta = a.dateValue ? new Date(a.dateValue).getTime() : 0;
+      const tb = b.dateValue ? new Date(b.dateValue).getTime() : 0;
+      return ta - tb;
+    });
+
+    // 2. Kumpulkan anggota unik (baris) & petakan presensi per (memberKey -> sessionId)
+    const memberMap = new Map<
+      string,
+      {
+        name: string;
+        email: string;
+        bySession: Map<string, any>;
+      }
+    >();
+
+    records.forEach((r) => {
+      const key = r.profile_id || r.profile?.email || r.id;
+      if (!memberMap.has(key)) {
+        memberMap.set(key, {
+          name: (r.profile?.full_name || r.profile?.email?.split('@')[0] || '-').toUpperCase(),
+          email: r.profile?.email || '-',
+          bySession: new Map()
+        });
+      }
+      const sid = r.session_id || r.session?.id;
+      if (sid) {
+        memberMap.get(key)!.bySession.set(sid, r);
+      }
+    });
+
+    const sortedMembers = Array.from(memberMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    // 3. Lebar kolom: No, Nama Anggota, Email, lalu kolom tiap Agenda
     worksheet.columns = [
-      { header: 'No', key: 'no', width: 5 },
-      { header: 'Agenda / Sesi', key: 'agenda', width: 25 },
-      { header: 'Nama Anggota', key: 'nama', width: 30 },
-      { header: 'Email', key: 'email', width: 30 },
-      { header: 'Tanggal', key: 'tanggal', width: 20 },
-      { header: 'Waktu Datang', key: 'waktuDatang', width: 15 },
-      { header: 'Waktu Pulang', key: 'waktuPulang', width: 15 },
-      { header: 'Status', key: 'status', width: 25 },
-      { header: 'Catatan', key: 'catatan', width: 35 },
+      { key: 'no', width: 6 },
+      { key: 'nama', width: 30 },
+      { key: 'email', width: 28 },
+      ...orderedAgendas.map((ag) => ({
+        key: `ag_${ag.id}`,
+        width: Math.max(20, Math.min(32, ag.title.length + 6))
+      }))
     ];
 
-    // Format Header (Bold, Centered, Background, Border)
+    const totalCols = 3 + orderedAgendas.length;
+
+    // 4. Baris 1 (Header Biru): No | Nama Anggota | Email | Agenda 1 | Agenda 2 | ...
     const headerRow = worksheet.getRow(1);
-    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    headerRow.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF2563EB' } // Blue-600
-    };
-    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-    
-    // Add Borders to Header
-    headerRow.eachCell((cell) => {
-      cell.border = {
-        top: { style: 'thin' },
-        left: { style: 'thin' },
-        bottom: { style: 'thin' },
-        right: { style: 'thin' }
+    headerRow.height = 26;
+    headerRow.getCell(1).value = 'No';
+    headerRow.getCell(2).value = 'Nama Anggota';
+    headerRow.getCell(3).value = 'Email';
+    orderedAgendas.forEach((ag, idx) => {
+      headerRow.getCell(4 + idx).value = ag.title;
+    });
+
+    for (let c = 1; c <= totalCols; c++) {
+      const cell = headerRow.getCell(c);
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF2563EB' }
       };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      cell.border = thinBorder;
+    }
+
+    // 5. Baris 2 (Baris Tanggal Agenda di bawah biru, sebelum status)
+    const dateRow = worksheet.getRow(2);
+    dateRow.height = 20;
+    orderedAgendas.forEach((ag, idx) => {
+      const cell = dateRow.getCell(4 + idx);
+      cell.value = ag.dateValue
+        ? new Date(ag.dateValue).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric'
+          })
+        : '-';
     });
 
-    // Sort records alphabetically by member name
-    const sortedRecords = [...records].sort((a, b) => {
-      const nameA = (a.profile?.full_name || a.profile?.email || '').toLowerCase();
-      const nameB = (b.profile?.full_name || b.profile?.email || '').toLowerCase();
-      return nameA.localeCompare(nameB);
-    });
+    for (let c = 1; c <= totalCols; c++) {
+      const cell = dateRow.getCell(c);
+      cell.font = { bold: true, size: 10, color: { argb: 'FF1E3A8A' } };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFEFF6FF' }
+      };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      cell.border = thinBorder;
+    }
 
-    // Populate Data
-    sortedRecords.forEach((record, index) => {
-      const checkInDate = new Date(record.check_in_time);
-      const checkOutDate = record.check_out_time ? new Date(record.check_out_time) : null;
-      
-      let statusString = '';
-      if (record.status === 'present') statusString = 'Hadir';
-      else if (record.status === 'late') statusString = 'Terlambat';
-      else if (record.status === 'excused') statusString = 'Izin';
-      else if (record.status === 'sick') statusString = 'Sakit';
-      else if (record.status === 'absent') statusString = 'Alpa';
+    // Merge vertikal No, Nama Anggota, Email pada header (Baris 1 & 2)
+    worksheet.mergeCells(1, 1, 2, 1);
+    worksheet.mergeCells(1, 2, 2, 2);
+    worksheet.mergeCells(1, 3, 2, 3);
 
-      if (record.session?.session_type === 'in_out' && !record.check_out_time && (record.status === 'present' || record.status === 'late')) {
-        statusString += ' (Belum Pulang)';
+    // 6. Isi Baris Anggota: Baris Status Hadir + Baris Waktu Kehadiran di bawahnya
+    sortedMembers.forEach((member, idx) => {
+      const statusRowIdx = 3 + idx * 2;
+      const timeRowIdx = statusRowIdx + 1;
+      const statusRow = worksheet.getRow(statusRowIdx);
+      const timeRow = worksheet.getRow(timeRowIdx);
+
+      statusRow.height = 20;
+      timeRow.height = 18;
+
+      statusRow.getCell(1).value = idx + 1;
+      statusRow.getCell(2).value = member.name;
+      statusRow.getCell(3).value = member.email;
+
+      orderedAgendas.forEach((ag, agIdx) => {
+        const colIdx = 4 + agIdx;
+        const rec = member.bySession.get(ag.id);
+
+        let statusText = '-';
+        let statusColor = 'FF64748B';
+        let timeText = '-';
+
+        if (rec) {
+          if (rec.status === 'present') {
+            statusText = 'Hadir';
+            statusColor = 'FF059669';
+          } else if (rec.status === 'late') {
+            statusText = 'Terlambat';
+            statusColor = 'FFD97706';
+          } else if (rec.status === 'excused') {
+            statusText = 'Izin';
+            statusColor = 'FF0284C7';
+          } else if (rec.status === 'sick') {
+            statusText = 'Sakit';
+            statusColor = 'FF0284C7';
+          } else if (rec.status === 'absent') {
+            statusText = 'Alpa';
+            statusColor = 'FFE11D48';
+          }
+
+          if (
+            rec.session?.session_type === 'in_out' &&
+            !rec.check_out_time &&
+            (rec.status === 'present' || rec.status === 'late')
+          ) {
+            statusText += ' (Belum Pulang)';
+          }
+
+          if ((rec.status === 'present' || rec.status === 'late') && rec.check_in_time) {
+            const inStr = new Date(rec.check_in_time).toLocaleTimeString('id-ID', {
+              hour: '2-digit',
+              minute: '2-digit'
+            });
+            const outStr = rec.check_out_time
+              ? new Date(rec.check_out_time).toLocaleTimeString('id-ID', {
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })
+              : null;
+            timeText = outStr ? `${inStr} - ${outStr}` : inStr;
+          }
+        }
+
+        const sCell = statusRow.getCell(colIdx);
+        sCell.value = statusText;
+        sCell.font = { bold: true, size: 10, color: { argb: statusColor } };
+        sCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+
+        const tCell = timeRow.getCell(colIdx);
+        tCell.value = timeText;
+        tCell.font = { size: 9, color: { argb: 'FF64748B' } };
+        tCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      });
+
+      // Merge vertikal No, Nama Anggota, Email untuk 2 baris anggota
+      worksheet.mergeCells(statusRowIdx, 1, timeRowIdx, 1);
+      worksheet.mergeCells(statusRowIdx, 2, timeRowIdx, 2);
+      worksheet.mergeCells(statusRowIdx, 3, timeRowIdx, 3);
+
+      statusRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+      statusRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+      statusRow.getCell(3).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+
+      for (let c = 1; c <= totalCols; c++) {
+        statusRow.getCell(c).border = thinBorder;
+        timeRow.getCell(c).border = thinBorder;
       }
-
-      const row = worksheet.addRow({
-        no: index + 1,
-        agenda: record.session?.title || 'Sesi Tanpa Nama',
-        nama: (record.profile?.full_name || record.profile?.email?.split('@')[0] || '-').toUpperCase(),
-        email: record.profile?.email || '-',
-        tanggal: checkInDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
-        waktuDatang: checkInDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-        waktuPulang: checkOutDate ? checkOutDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-',
-        status: statusString,
-        catatan: record.notes?.replace('[VALIDATED]', '') || '-'
-      });
-
-      // Styling Baris Data (Alignment & Borders)
-      row.alignment = { vertical: 'middle', wrapText: true };
-      
-      // Center align for certain columns
-      row.getCell('no').alignment = { vertical: 'middle', horizontal: 'center' };
-      row.getCell('tanggal').alignment = { vertical: 'middle', horizontal: 'center' };
-      row.getCell('waktuDatang').alignment = { vertical: 'middle', horizontal: 'center' };
-      row.getCell('waktuPulang').alignment = { vertical: 'middle', horizontal: 'center' };
-      row.getCell('status').alignment = { vertical: 'middle', horizontal: 'center' };
-
-      // Set Borders for each cell in the row
-      row.eachCell((cell) => {
-        cell.border = {
-          top: { style: 'thin' },
-          left: { style: 'thin' },
-          bottom: { style: 'thin' },
-          right: { style: 'thin' }
-        };
-      });
     });
 
     // Generate File
     const buffer = await workbook.xlsx.writeBuffer();
-    const fileName = `Rekap_Presensi_${sessionName.replace(/\\s+/g, '_')}_${new Date().getTime()}.xlsx`;
+    const fileName = `Rekap_Presensi_${sessionName.replace(/\s+/g, '_')}_${new Date().getTime()}.xlsx`;
     saveAs(new Blob([buffer]), fileName);
   };
 
@@ -708,28 +841,17 @@ export default function AttendanceHistoryPage() {
                           return
                         }
 
-                        const formData = new FormData()
-                        formData.append('file', file)
-                        formData.append('upload_preset', process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || 'appweb')
-
-                        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'djkkckmig'
-
                         setUploadLoading(true)
                         try {
-                          const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/upload`, {
-                            method: 'POST',
-                            body: formData
+                          const uploaded = await uploadWorkspaceFile(file, {
+                            orgSlug: String(params.orgSlug || ''),
+                            module: 'attendance_proof'
                           })
-                          const data = await res.json()
-                          if (data.secure_url) {
-                            setUploadingProofUrl(data.secure_url)
-                            toast.success('Berkas surat berhasil diunggah.')
-                          } else {
-                            throw new Error(data.error?.message || 'Gagal mengunggah berkas')
-                          }
+                          setUploadingProofUrl(uploaded.secureUrl)
+                          toast.success('Berkas surat berhasil diunggah.')
                         } catch (err: any) {
                           console.error('Upload Error', err)
-                          toast.error(err.message || 'Gagal mengunggah berkas ke server.')
+                          toast.error(err?.response?.data?.error || err.message || 'Gagal mengunggah berkas ke server.')
                         } finally {
                           setUploadLoading(false)
                         }

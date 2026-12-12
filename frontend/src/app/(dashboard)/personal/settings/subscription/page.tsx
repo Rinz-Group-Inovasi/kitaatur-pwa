@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { 
   ArrowLeft, 
   HelpCircle, 
-  Sparkles, 
+  CreditCard, 
   ChevronRight, 
   Clock, 
   CheckCircle2, 
@@ -99,7 +99,7 @@ export default function GoogleStyleSubscriptionPage() {
           starts_at: '2024-01-01T00:00:00.000Z',
           expires_at: '2099-12-31T23:59:59.999Z',
           created_at: '2024-01-01T00:00:00.000Z',
-          organization_name: 'Semua Organisasi (God Mode Bypass)',
+          organization_name: 'Semua Organisasi (Akses Admin)',
           organization_slug: 'all-unlimited',
           is_admin_bypass: true
         } as any)
@@ -201,7 +201,7 @@ export default function GoogleStyleSubscriptionPage() {
 
   const getPlanCycleName = (sub: SubscriptionItem) => {
     const raw = (sub.plan_type || '').toLowerCase()
-    if ((sub as any).is_admin_bypass || raw.includes('admin') || raw.includes('bypass')) return 'Akses God Mode • Bypass Penuh'
+    if ((sub as any).is_admin_bypass || raw.includes('admin') || raw.includes('bypass')) return 'Akses Administrator Penuh'
     if (raw.includes('yearly')) return 'Langganan Tahunan'
     if (raw.includes('trial')) return 'Uji Coba Gratis'
     return 'Langganan Bulanan'
@@ -393,20 +393,19 @@ export default function GoogleStyleSubscriptionPage() {
           /* Empty State */
           <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center shadow-2xs">
             <div className="w-14 h-14 rounded-2xl bg-blue-50 text-[#0087FF] flex items-center justify-center mx-auto mb-4 border border-blue-100">
-              <Sparkles className="w-7 h-7" />
+              <CreditCard className="w-7 h-7" aria-hidden="true" />
             </div>
             <h3 className="text-base font-semibold text-slate-900 mb-1">
-              Belum Ada Langganan Aktif
+              Semua Fitur Inti Sudah Aktif (Freemium Rp 0)
             </h3>
-            <p className="text-xs text-slate-500 max-w-md mx-auto mb-6 leading-relaxed">
-              Organisasi atau akun Anda saat ini menggunakan paket Personal Gratis. Aktifkan KitaAtur Plus untuk membuka presensi barcode, pembukuan kas otomatis, dan rekapan tanpa batas.
+            <p className="text-xs text-slate-600 max-w-md mx-auto mb-6 leading-relaxed">
+              Workspace Anda sudah mendapat kuota dasar gratis (30 member, 50 MB penyimpanan, 3 Fam Link). Tambah kapasitas hanya saat dibutuhkan melalui menu Kuota & Add-on.
             </p>
             <Link
               href="/upgrade"
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#0087FF] hover:bg-[#0077E6] text-white text-xs font-bold transition shadow-sm shadow-blue-500/20 active:scale-95"
+              className="min-h-[44px] inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0087FF] hover:bg-[#006BD1] text-white text-xs font-semibold transition active:scale-95"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>Lihat & Pilih Paket</span>
+              <span>Kelola Kuota & Add-on</span>
             </Link>
           </div>
         ) : (

@@ -54,6 +54,12 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
+    const mainContainer = document.querySelector('[data-scroll-container="main"]') as HTMLElement | null
+    if (mainContainer) mainContainer.scrollTop = 0
+    window.scrollTo(0, 0)
+  }, [activeView])
+
+  useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
       if (e.state && e.state.subView) {
         setActiveView(e.state.subView)
@@ -447,7 +453,7 @@ export default function SettingsPage() {
                 )}
               </div>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                {isAdmin ? 'Akun Superadmin • Unlimited Bypass & God Mode Aktif' : 'Tampilkan profil & info akun'}
+                {isAdmin ? 'Akun Administrator (Akses Penuh)' : 'Tampilkan profil & info akun'}
               </p>
             </div>
           </div>
@@ -546,7 +552,7 @@ export default function SettingsPage() {
                   <div className="min-w-0">
                     <span className="text-sm sm:text-base font-semibold text-slate-800 block truncate">Langganan & Tagihan</span>
                     <span className="text-[11px] text-slate-400 block truncate">
-                      {isAdmin ? '👑 Superadmin Unlimited (Bypass Aktif)' : 'Paket aktif & riwayat invoice'}
+                      {isAdmin ? 'Administrator (Akses Tanpa Batas)' : 'Paket aktif & riwayat invoice'}
                     </span>
                   </div>
                 </div>

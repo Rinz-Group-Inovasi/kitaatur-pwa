@@ -2,6 +2,12 @@ import { Request, Response } from 'express'
 import { prisma } from '../config/db'
 import { sendPushNotification } from './notification.controller'
 import { Prisma } from '@prisma/client'
+import {
+  assertAndTrackDataWrite,
+  decrementDataStorageBytes,
+  removeWorkspaceFileByUrl,
+  sendQuotaErrorIfApplicable
+} from '../services/quota.service'
 
 // 1. Mengambil Daftar Transaksi Keuangan Organisasi (Akses: Semua Anggota)
 export async function getOrgFinancialRecords(req: any, res: Response) {
@@ -13,26 +19,40 @@ export async function getOrgFinancialRecords(req: any, res: Response) {
 
   try {
     const limitParam = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
-    const records = await prisma.financial_records.findMany({
-      where: {
-        organization_id: orgMemberContext.organizationId
-      },
-      orderBy: [
-        { transaction_date: 'desc' },
-        { created_at: 'desc' }
-      ],
-      take: limitParam ? Math.min(limitParam, 500) : undefined,
-      include: {
-        profile: {
-          select: {
-            full_name: true,
-            email: true
+    const [records, sourceRows] = await Promise.all([
+      prisma.financial_records.findMany({
+        where: {
+          organization_id: orgMemberContext.organizationId
+        },
+        orderBy: [
+          { transaction_date: 'desc' },
+          { created_at: 'desc' }
+        ],
+        take: limitParam ? Math.min(limitParam, 500) : undefined,
+        include: {
+          profile: {
+            select: {
+              full_name: true,
+              email: true
+            }
           }
         }
-      }
-    })
+      }),
+      prisma.$queryRawUnsafe<Array<{ id: string; source: string }>>(
+        `SELECT id, COALESCE(source, 'manual') AS source
+         FROM public.financial_records
+         WHERE organization_id = $1::uuid`,
+        orgMemberContext.organizationId
+      )
+    ])
 
-    return res.status(200).json(records)
+    const sourceMap = new Map(sourceRows.map((s) => [s.id, s.source]))
+    const enrichedRecords = records.map((r) => ({
+      ...r,
+      source: sourceMap.get(r.id) || 'manual'
+    }))
+
+    return res.status(200).json(enrichedRecords)
   } catch (err) {
     console.error('Error fetching org financial records:', err)
     return res.status(500).json({ error: 'Internal Server Error' })
@@ -56,7 +76,7 @@ export async function getOrgFinancialSummary(req: any, res: Response) {
     sixMonthsAgo.setDate(1) // Set ke awal bulan
 
     // Eksekusi seluruh agregasi secara paralel
-    const [incomeAgg, expenseAgg, monthlyRecords] = await Promise.all([
+    const [incomeAgg, expenseAgg, monthlyRecords, sourceBreakdownRows] = await Promise.all([
       prisma.financial_records.aggregate({
         where: {
           organization_id: orgId,
@@ -87,12 +107,26 @@ export async function getOrgFinancialSummary(req: any, res: Response) {
           type: true,
           transaction_date: true
         }
-      })
+      }),
+      prisma.$queryRawUnsafe<Array<{ qris_income: string; manual_income: string; qris_expense: string; manual_expense: string }>>(
+        `SELECT
+           COALESCE(SUM(amount) FILTER (WHERE type = 'income' AND COALESCE(source, 'manual') = 'qris'), 0)::numeric AS qris_income,
+           COALESCE(SUM(amount) FILTER (WHERE type = 'income' AND COALESCE(source, 'manual') <> 'qris'), 0)::numeric AS manual_income,
+           COALESCE(SUM(amount) FILTER (WHERE type = 'expense' AND COALESCE(source, 'manual') = 'qris'), 0)::numeric AS qris_expense,
+           COALESCE(SUM(amount) FILTER (WHERE type = 'expense' AND COALESCE(source, 'manual') <> 'qris'), 0)::numeric AS manual_expense
+         FROM public.financial_records
+         WHERE organization_id = $1::uuid`,
+        orgId
+      )
     ])
 
     const totalIncome = incomeAgg._sum.amount ? Number(incomeAgg._sum.amount) : 0
     const totalExpense = expenseAgg._sum.amount ? Number(expenseAgg._sum.amount) : 0
     const balance = totalIncome - totalExpense
+    const qrisIncome = Number(sourceBreakdownRows[0]?.qris_income || 0)
+    const manualIncome = Number(sourceBreakdownRows[0]?.manual_income || 0)
+    const qrisExpense = Number(sourceBreakdownRows[0]?.qris_expense || 0)
+    const manualExpense = Number(sourceBreakdownRows[0]?.manual_expense || 0)
 
     // Bangun peta inisialisasi untuk 6 bulan terakhir
     const monthlyDataMap: { [key: string]: { month: string; income: number; expense: number } } = {}
@@ -123,7 +157,11 @@ export async function getOrgFinancialSummary(req: any, res: Response) {
       summary: {
         income: totalIncome,
         expense: totalExpense,
-        balance: balance
+        balance: balance,
+        qrisIncome,
+        manualIncome,
+        qrisExpense,
+        manualExpense
       },
       chartData
     })
@@ -152,6 +190,12 @@ export async function createOrgFinancialRecord(req: any, res: Response) {
   }
 
   try {
+    await assertAndTrackDataWrite(
+      orgMemberContext.organizationId,
+      { amount, type, category, description, receipt_url, transaction_date },
+      req.user?.email
+    )
+
     const newRecord = await prisma.financial_records.create({
       data: {
         organization_id: orgMemberContext.organizationId,
@@ -179,6 +223,7 @@ export async function createOrgFinancialRecord(req: any, res: Response) {
     }
     return res.status(201).json(newRecord)
   } catch (err) {
+    if (sendQuotaErrorIfApplicable(res, err)) return
     console.error('Error creating org transaction:', err)
     return res.status(500).json({ error: 'Internal Server Error' })
   }
@@ -203,9 +248,24 @@ export async function deleteOrgFinancialRecord(req: any, res: Response) {
       return res.status(404).json({ error: 'Catatan transaksi tidak ditemukan pada organisasi ini' })
     }
 
+    const srcCheck = await prisma.$queryRawUnsafe<Array<{ source: string }>>(
+      `SELECT COALESCE(source, 'manual') AS source FROM public.financial_records WHERE id = $1::uuid`,
+      recordId
+    )
+    if (srcCheck[0]?.source === 'qris') {
+      return res.status(403).json({
+        error: 'Transaksi otomatis dari QRIS KitaPay tidak dapat dihapus untuk menjaga keutuhan audit keuangan.'
+      })
+    }
+
     await prisma.financial_records.delete({
       where: { id: recordId }
     })
+
+    await decrementDataStorageBytes(orgMemberContext.organizationId, targetRecord)
+    if (targetRecord.receipt_url) {
+      await removeWorkspaceFileByUrl(orgMemberContext.organizationId, targetRecord.receipt_url)
+    }
 
     return res.status(200).json({ success: true, message: 'Transaksi berhasil dihapus' })
   } catch (err) {

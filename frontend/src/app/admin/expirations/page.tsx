@@ -1,618 +1,434 @@
 'use client'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { 
-  Clock, 
-  Search, 
-  Building2, 
-  Crown, 
-  ShieldCheck, 
-  AlertTriangle, 
-  CheckCircle2, 
-  ArrowRight, 
-  CalendarPlus, 
-  X, 
-  Loader2, 
-  Sparkles, 
+import {
+  Search,
+  Crown,
+  AlertTriangle,
+  CheckCircle2,
+  X,
+  Loader2,
   RefreshCw,
-  Mail,
-  GraduationCap,
-  ExternalLink,
-  ChevronRight,
-  Filter,
-  Users
+  Users,
+  HardDrive,
+  Network,
+  Globe,
+  SlidersHorizontal,
+  ArrowRight,
+  Infinity as InfinityIcon
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '@/lib/api'
-import { useAdminRoute } from '../useAdminRoute'
 
-interface OrgExpirationItem {
+interface AdminOrgQuotaItem {
   id: string
   name: string
   slug: string
   logo_url: string | null
   is_edu: boolean | null
   is_school: boolean
-  created_at: string
-  owner_id: string | null
   owner_name: string | null
   owner_email: string | null
+  status: 'unlimited' | 'near_limit' | 'in_bio_grace' | 'addon_active' | 'freemium'
+  is_unlimited_override: boolean
+  is_branch: boolean
+  family_code: string | null
+  parent_id: string | null
+  parent_name: string | null
+  parent_slug: string | null
   members_count: number
-  linked_schools_count: number
-  plan_type: string
-  status: 'active' | 'expiring_soon' | 'expired' | 'free' | 'no_owner'
-  starts_at: string | null
-  expires_at: string | null
-  days_left: number | null
-  hours_left: number | null
-  is_expired: boolean
-  subscription_id: string | null
-  all_subscriptions_count: number
-  purchased_by_member?: {
-    email: string
-    name: string | null
-    role: string
-  } | null
-  is_linked_family?: boolean
-  family_code?: string | null
-  parent_id?: string | null
-  parent_name?: string | null
-  parent_slug?: string | null
+  member_limit: number
+  extra_member_slots: number
+  member_percent: number
+  storage_used_bytes: number
+  storage_own_bytes: number
+  storage_limit_bytes: number
+  extra_storage_mb?: number
+  extra_storage_gb: number
+  storage_percent: number
+  storage_shared_from_parent: boolean
+  storage_shared_with_branches: boolean
+  fam_links_used: number
+  fam_links_limit: number
+  extra_fam_link_slots: number
+  in_bio: {
+    status: 'inactive' | 'active' | 'grace_period' | 'expired'
+    expiresAt: string | null
+    graceUntil: string | null
+    daysLeft: number
+    graceDaysLeft: number
+  }
 }
 
-export default function AdminExpirationsPage() {
-  const { dashboardHref } = useAdminRoute()
-  const [items, setItems] = useState<OrgExpirationItem[]>([])
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 KB'
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+export default function AdminQuotasPage() {
+  const [items, setItems] = useState<AdminOrgQuotaItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'expiring_soon' | 'expired' | 'active' | 'free'>('all')
-  const [typeFilter, setTypeFilter] = useState<'all' | 'school' | 'ekskul'>('all')
+  const [filter, setFilter] = useState<'all' | 'near_limit' | 'family' | 'in_bio' | 'unlimited' | 'freemium'>('all')
 
-  // Modal Perpanjang / Atur Masa Aktif
-  const [extendModal, setExtendModal] = useState<{
+  const [editModal, setEditModal] = useState<{
     isOpen: boolean
-    org: OrgExpirationItem | null
-    planType: string
-    durationType: 'quick' | 'custom'
-    quickDays: number
-    customDate: string
+    org: AdminOrgQuotaItem | null
+    extraMembers: number
+    extraStorageMb: number
+    extraFamLinks: number
+    addInBioDays: number
+    isUnlimited: boolean
     submitting: boolean
   }>({
     isOpen: false,
     org: null,
-    planType: 'plus',
-    durationType: 'quick',
-    quickDays: 30,
-    customDate: '',
+    extraMembers: 0,
+    extraStorageMb: 0,
+    extraFamLinks: 0,
+    addInBioDays: 0,
+    isUnlimited: false,
     submitting: false
   })
 
-  useEffect(() => {
-    fetchExpirations()
-  }, [])
-
-  const fetchExpirations = async () => {
+  const fetchQuotas = async () => {
+    setLoadError(null)
     try {
       const res = await api.get('/admin/expirations')
-      setItems(res.data || [])
+      setItems(Array.isArray(res.data) ? res.data : [])
     } catch (err: any) {
-      console.error('Failed to fetch org expirations:', err)
-      toast.error('Gagal memuat data kadaluwarsa organisasi')
+      const msg = err?.response?.data?.error || 'Gagal memuat data kuota organisasi.'
+      console.error('Failed to fetch org quotas:', err)
+      setLoadError(msg)
+      toast.error(msg)
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
   }
 
-  const handleRefresh = () => {
-    setRefreshing(true)
-    fetchExpirations()
-  }
+  useEffect(() => {
+    fetchQuotas()
+  }, [])
 
-  const openExtendModal = (org: OrgExpirationItem) => {
-    // Default next date: 30 days from now or current expires_at
-    const now = new Date()
-    const baseDate = (org.expires_at && new Date(org.expires_at) > now) 
-      ? new Date(org.expires_at) 
-      : now
-    const defaultCustom = new Date(baseDate.getTime() + 30 * 24 * 60 * 60 * 1000)
-    const formattedDefault = defaultCustom.toISOString().slice(0, 10)
+  // Antislop R-32: Escape closes edit quota modal
+  useEffect(() => {
+    if (!editModal.isOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditModal((prev) => ({ ...prev, isOpen: false }))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [editModal.isOpen])
 
-    setExtendModal({
+  const openEditModal = (org: AdminOrgQuotaItem) => {
+    setEditModal({
       isOpen: true,
       org,
-      planType: org.plan_type && !org.plan_type.includes('free') ? org.plan_type : (org.is_school ? 'school' : 'plus'),
-      durationType: 'quick',
-      quickDays: 30,
-      customDate: formattedDefault,
+      extraMembers: org.extra_member_slots || 0,
+      extraStorageMb: org.extra_storage_mb ?? Math.round((org.extra_storage_gb || 0) * 1024),
+      extraFamLinks: org.extra_fam_link_slots || 0,
+      addInBioDays: 0,
+      isUnlimited: Boolean(org.is_unlimited_override),
       submitting: false
     })
   }
 
-  const handleSaveExtend = async (e: React.FormEvent) => {
+  const handleSaveQuota = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!extendModal.org) return
-
-    setExtendModal(prev => ({ ...prev, submitting: true }))
+    if (!editModal.org) return
+    setEditModal((prev) => ({ ...prev, submitting: true }))
 
     try {
       const payload: any = {
-        org_id: extendModal.org.id,
-        profile_id: extendModal.org.owner_id,
-        plan_type: extendModal.planType
+        org_id: editModal.org.id,
+        extra_member_slots: editModal.extraMembers,
+        is_unlimited_override: editModal.isUnlimited
       }
 
-      if (extendModal.durationType === 'quick') {
-        payload.days = extendModal.quickDays
-      } else {
-        if (!extendModal.customDate) {
-          toast.error('Tanggal kadaluwarsa kustom wajib dipilih')
-          setExtendModal(prev => ({ ...prev, submitting: false }))
-          return
-        }
-        payload.expires_at = new Date(extendModal.customDate).toISOString()
+      if (!editModal.org.is_branch) {
+        payload.extra_storage_mb = editModal.extraStorageMb
+        payload.extra_fam_link_slots = editModal.extraFamLinks
       }
 
-      const res = await api.post('/admin/subscriptions/set-expiration', payload)
-      toast.success(res.data.message || 'Masa aktif berhasil diperbarui!')
-      setExtendModal(prev => ({ ...prev, isOpen: false, submitting: false }))
-      fetchExpirations()
+      if (editModal.addInBioDays > 0) {
+        payload.in_bio_days = editModal.addInBioDays
+      }
+
+      await api.post('/admin/quotas/adjust', payload)
+      toast.success(`Kuota ${editModal.org.name} berhasil diperbarui!`)
+      setEditModal((prev) => ({ ...prev, isOpen: false, submitting: false }))
+      fetchQuotas()
     } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Gagal memperbarui masa aktif')
-      setExtendModal(prev => ({ ...prev, submitting: false }))
+      toast.error(err?.response?.data?.error || 'Gagal memperbarui kuota workspace')
+      setEditModal((prev) => ({ ...prev, submitting: false }))
     }
   }
 
-  // Filter calculations
-  const totalOrgs = items.length
-  const expiringSoonCount = items.filter(i => i.status === 'expiring_soon').length
-  const expiredCount = items.filter(i => i.status === 'expired').length
-  const activeCount = items.filter(i => i.status === 'active').length
-  const freeCount = items.filter(i => i.status === 'free' || i.status === 'no_owner').length
+  const counts = {
+    all: items.length,
+    near_limit: items.filter((i) => i.status === 'near_limit').length,
+    family: items.filter((i) => i.is_branch || i.fam_links_used > 0).length,
+    in_bio: items.filter((i) => i.in_bio?.status === 'active' || i.in_bio?.status === 'grace_period').length,
+    unlimited: items.filter((i) => i.is_unlimited_override).length,
+    freemium: items.filter((i) => !i.is_unlimited_override).length
+  }
 
-  const filteredItems = items.filter(item => {
-    // Search
-    const q = search.toLowerCase()
-    const matchesSearch = 
+  const filtered = items.filter((item) => {
+    const q = search.trim().toLowerCase()
+    const matchSearch =
+      !q ||
       item.name.toLowerCase().includes(q) ||
       item.slug.toLowerCase().includes(q) ||
-      (item.owner_name && item.owner_name.toLowerCase().includes(q)) ||
       (item.owner_email && item.owner_email.toLowerCase().includes(q)) ||
-      (item.family_code && item.family_code.toLowerCase().includes(q))
+      (item.owner_name && item.owner_name.toLowerCase().includes(q)) ||
+      (item.parent_name && item.parent_name.toLowerCase().includes(q))
 
-    if (!matchesSearch) return false
-
-    // Status filter
-    if (statusFilter === 'expiring_soon' && item.status !== 'expiring_soon') return false
-    if (statusFilter === 'expired' && item.status !== 'expired') return false
-    if (statusFilter === 'active' && item.status !== 'active') return false
-    if (statusFilter === 'free' && item.status !== 'free' && item.status !== 'no_owner') return false
-
-    // Type filter
-    if (typeFilter === 'school' && !item.is_school) return false
-    if (typeFilter === 'ekskul' && item.is_school) return false
-
+    if (!matchSearch) return false
+    if (filter === 'near_limit') return item.status === 'near_limit'
+    if (filter === 'family') return item.is_branch || item.fam_links_used > 0
+    if (filter === 'in_bio') return item.in_bio?.status === 'active' || item.in_bio?.status === 'grace_period'
+    if (filter === 'unlimited') return item.is_unlimited_override
+    if (filter === 'freemium') return !item.is_unlimited_override
     return true
   })
 
-  // Format date helper
-  const formatDate = (dateStr: string | null) => {
-    if (!dateStr) return '-'
-    const d = new Date(dateStr)
-    return d.toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric'
-    })
-  }
-
-  const formatPlanName = (plan: string) => {
-    const p = (plan || '').toLowerCase()
-    if (p.includes('trial')) return 'Uji Coba (Trial)'
-    if (p.includes('school')) return 'Paket School'
-    if (p.includes('plus')) return 'Paket Plus'
-    if (p.includes('enterprise')) return 'Enterprise'
-    if (p.includes('free') || p.includes('personal')) return 'Personal (Free)'
-    return plan
-  }
-
   return (
-    <div className="max-w-6xl mx-auto p-4 md:p-8 pb-24 font-sans">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header */}
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <Link href={dashboardHref} className="text-blue-600 font-semibold hover:underline text-sm mb-2 inline-block">
-            &larr; Kembali ke Admin Panel
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600 shadow-2xs">
-              <Clock className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                Masa Aktif & Kadaluwarsa
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Pantau sisa hari langganan, jatuh tempo, dan perpanjang masa aktif tiap organisasi.
-              </p>
-            </div>
-          </div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Kuota, Add-on & In-Bio Organisasi</h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Pantau kapasitas member (30+ekstra), penyimpanan (50 MB+ekstra, shared dari Induk), Fam Link (3+ekstra), dan masa aktif In-Bio Link.
+          </p>
         </div>
 
         <button
-          onClick={handleRefresh}
+          onClick={() => {
+            setRefreshing(true)
+            fetchQuotas()
+          }}
           disabled={refreshing}
-          className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-2 shadow-2xs transition active:scale-95 self-start sm:self-auto cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl shadow-2xs self-start"
         >
-          <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>Muat Ulang Data</span>
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          Segarkan Data
         </button>
       </div>
 
-      {/* Metric Cards Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        {/* Card 1: Segera Kadaluwarsa */}
-        <div 
-          onClick={() => setStatusFilter(statusFilter === 'expiring_soon' ? 'all' : 'expiring_soon')}
-          className={`p-4 rounded-2xl border transition-all cursor-pointer ${
-            statusFilter === 'expiring_soon'
-              ? 'bg-amber-50/90 border-amber-300 ring-2 ring-amber-400/30 shadow-xs'
-              : 'bg-white border-amber-200/70 hover:border-amber-300 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" />
-              Jatuh Tempo &le; 7 Hari
-            </span>
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping" />
-          </div>
-          <div className="text-3xl font-black text-amber-900">{expiringSoonCount}</div>
-          <p className="text-[11px] text-amber-700/80 mt-1">Perlu perhatian atau perpanjangan</p>
-        </div>
-
-        {/* Card 2: Sudah Kadaluwarsa */}
-        <div 
-          onClick={() => setStatusFilter(statusFilter === 'expired' ? 'all' : 'expired')}
-          className={`p-4 rounded-2xl border transition-all cursor-pointer ${
-            statusFilter === 'expired'
-              ? 'bg-rose-50/90 border-rose-300 ring-2 ring-rose-400/30 shadow-xs'
-              : 'bg-white border-rose-200/70 hover:border-rose-300 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Sudah Kadaluwarsa
-            </span>
-          </div>
-          <div className="text-3xl font-black text-rose-900">{expiredCount}</div>
-          <p className="text-[11px] text-rose-700/80 mt-1">Masa aktif langganan habis</p>
-        </div>
-
-        {/* Card 3: Aktif */}
-        <div 
-          onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
-          className={`p-4 rounded-2xl border transition-all cursor-pointer ${
-            statusFilter === 'active'
-              ? 'bg-emerald-50/90 border-emerald-300 ring-2 ring-emerald-400/30 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-emerald-200 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Langganan Aktif
-            </span>
-          </div>
-          <div className="text-3xl font-black text-emerald-900">{activeCount}</div>
-          <p className="text-[11px] text-emerald-700/80 mt-1">Masa aktif lebih dari 7 hari</p>
-        </div>
-
-        {/* Card 4: Total & Gratis */}
-        <div 
-          onClick={() => setStatusFilter('all')}
-          className={`p-4 rounded-2xl border transition-all cursor-pointer ${
-            statusFilter === 'all'
-              ? 'bg-slate-100 border-slate-300 ring-2 ring-slate-400/20 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5" />
-              Total Organisasi
-            </span>
-          </div>
-          <div className="text-3xl font-black text-slate-900">{totalOrgs}</div>
-          <p className="text-[11px] text-slate-500 mt-1">{freeCount} Gratis / Personal</p>
-        </div>
-      </div>
-
-      {/* Filter Tabs & Search Bar */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 mb-6 shadow-2xs space-y-4">
-        {/* Search */}
+      {/* Filters & Search */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4 shadow-2xs">
         <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cari organisasi, slug, nama pemilik, atau email..."
+            placeholder="Cari nama organisasi, slug, email ketua, atau nama induk..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all outline-none text-sm text-slate-800"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0087FF]"
           />
-          {search && (
-            <button 
-              onClick={() => setSearch('')}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
         </div>
 
-        {/* Tab Filters */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
-          {/* Status Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'all', label: `Semua (${counts.all})` },
+            { id: 'near_limit', label: `Hampir Penuh ≥80% (${counts.near_limit})` },
+            { id: 'family', label: `Fam Induk / Cabang (${counts.family})` },
+            { id: 'in_bio', label: `In-Bio Aktif (${counts.in_bio})` },
+            { id: 'unlimited', label: `Unlimited (${counts.unlimited})` },
+            { id: 'freemium', label: `Freemium / Add-on (${counts.freemium})` }
+          ].map((tab) => (
             <button
-              onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                statusFilter === 'all'
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
+              key={tab.id}
+              onClick={() => setFilter(tab.id as any)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                filter === tab.id
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Semua ({totalOrgs})
+              {tab.label}
             </button>
-            <button
-              onClick={() => setStatusFilter('expiring_soon')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                statusFilter === 'expiring_soon'
-                  ? 'bg-amber-500 text-white shadow-2xs'
-                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-              }`}
-            >
-              <Clock className="w-3 h-3" />
-              <span>&le; 7 Hari ({expiringSoonCount})</span>
-            </button>
-            <button
-              onClick={() => setStatusFilter('expired')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                statusFilter === 'expired'
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-              }`}
-            >
-              <AlertTriangle className="w-3 h-3" />
-              <span>Kadaluwarsa ({expiredCount})</span>
-            </button>
-            <button
-              onClick={() => setStatusFilter('active')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                statusFilter === 'active'
-                  ? 'bg-emerald-600 text-white shadow-2xs'
-                  : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-              }`}
-            >
-              <CheckCircle2 className="w-3 h-3" />
-              <span>Aktif ({activeCount})</span>
-            </button>
-            <button
-              onClick={() => setStatusFilter('free')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                statusFilter === 'free'
-                  ? 'bg-slate-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Gratis ({freeCount})
-            </button>
-          </div>
-
-          {/* Type Filter */}
-          <div className="flex items-center gap-1 text-xs font-semibold text-slate-500">
-            <span className="hidden sm:inline">Tipe:</span>
-            <button
-              onClick={() => setTypeFilter('all')}
-              className={`px-2.5 py-1 rounded-lg ${typeFilter === 'all' ? 'bg-slate-200 text-slate-900 font-bold' : 'hover:bg-slate-100'}`}
-            >
-              Semua
-            </button>
-            <button
-              onClick={() => setTypeFilter('school')}
-              className={`px-2.5 py-1 rounded-lg flex items-center gap-1 ${typeFilter === 'school' ? 'bg-purple-100 text-purple-800 font-bold' : 'hover:bg-slate-100'}`}
-            >
-              <GraduationCap className="w-3 h-3" />
-              Sekolah
-            </button>
-            <button
-              onClick={() => setTypeFilter('ekskul')}
-              className={`px-2.5 py-1 rounded-lg ${typeFilter === 'ekskul' ? 'bg-blue-100 text-blue-800 font-bold' : 'hover:bg-slate-100'}`}
-            >
-              Ekskul
-            </button>
-          </div>
+          ))}
         </div>
       </div>
 
-      {/* List Content */}
+      {/* List */}
       {loading ? (
-        <div className="flex flex-col gap-3">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-2xs animate-pulse flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-slate-200 rounded-2xl" />
-                <div className="space-y-2">
-                  <div className="h-4 w-48 bg-slate-200 rounded" />
-                  <div className="h-3 w-32 bg-slate-100 rounded" />
-                </div>
-              </div>
-              <div className="h-8 w-28 bg-slate-100 rounded-xl" />
-            </div>
+        <div className="space-y-3" aria-busy="true">
+          <p className="text-xs font-medium text-slate-500">Memuat kuota seluruh organisasi...</p>
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-24 bg-white rounded-2xl border border-slate-200 animate-pulse" />
           ))}
         </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-dashed border-slate-200 p-12 text-center text-slate-500">
-          <Clock className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="font-bold text-slate-700 text-base mb-1">Tidak Ada Data Ditemukan</h3>
-          <p className="text-xs text-slate-400">Cobalah ubah kata kunci pencarian atau sesuaikan filter status.</p>
+      ) : loadError && items.length === 0 ? (
+        <div className="bg-white border border-rose-200 rounded-2xl p-6 space-y-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Gagal Memuat Data Kuota</h2>
+              <p className="text-xs text-slate-600 mt-1">{loadError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true)
+              fetchQuotas()
+            }}
+            className="min-h-[44px] px-4 py-2 bg-[#0087FF] hover:bg-[#006BD1] text-white text-xs font-semibold rounded-xl"
+          >
+            Muat Ulang
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-sm text-slate-500">
+          Tidak ada organisasi yang cocok dengan filter saat ini.
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredItems.map((item) => {
-            const isSchool = item.is_school
-            const isExpSoon = item.status === 'expiring_soon'
-            const isExpired = item.status === 'expired'
-            const isActive = item.status === 'active'
+          {filtered.map((org) => {
+            const memberHot = !org.is_unlimited_override && org.member_percent >= 80
+            const storageHot = !org.is_unlimited_override && org.storage_percent >= 80
 
             return (
               <div
-                key={item.id}
-                className={`bg-white rounded-2xl sm:rounded-3xl border transition-all p-4 sm:p-5 shadow-2xs hover:shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                  isExpSoon 
-                    ? 'border-amber-300/80 bg-amber-50/15 ring-1 ring-amber-400/20' 
-                    : isExpired 
-                    ? 'border-rose-200 bg-rose-50/10' 
-                    : isSchool 
-                    ? 'border-purple-200/80 hover:border-purple-300' 
-                    : 'border-slate-200/80 hover:border-slate-300'
+                key={org.id}
+                className={`bg-white rounded-2xl p-5 border shadow-2xs transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                  memberHot || storageHot
+                    ? 'border-amber-300 bg-amber-50/20'
+                    : org.is_unlimited_override
+                      ? 'border-blue-200/80'
+                      : 'border-slate-200'
                 }`}
               >
-                {/* Left: Organization & Owner Info */}
-                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center overflow-hidden shrink-0 font-bold text-sm ${
-                    isSchool ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-600'
-                  }`}>
-                    {item.logo_url ? (
-                      <img src={item.logo_url} alt={item.name} className="w-full h-full object-cover" />
+                {/* Org identity */}
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center font-black text-slate-600 overflow-hidden shrink-0">
+                    {org.logo_url ? (
+                      <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
                     ) : (
-                      item.name.charAt(0).toUpperCase()
+                      org.name.charAt(0).toUpperCase()
                     )}
                   </div>
 
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <h3 className="font-extrabold text-slate-900 text-base leading-tight truncate">
-                        {item.name}
-                      </h3>
-                      {isSchool ? (
-                        <span className="bg-purple-100 text-purple-700 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1">
-                          <GraduationCap className="w-3 h-3" />
-                          Sekolah
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-bold text-slate-900 text-sm truncate">{org.name}</h3>
+                      {org.is_unlimited_override ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-100 text-[#007AE6]">
+                          <InfinityIcon className="w-3 h-3" /> Unlimited
+                        </span>
+                      ) : org.is_branch ? (
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                          Cabang • {org.parent_name}
+                        </span>
+                      ) : org.fam_links_used > 0 ? (
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                          Induk Fam ({org.fam_links_used} cabang)
                         </span>
                       ) : (
-                        <span className="bg-slate-100 text-slate-500 text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider">
-                          Ekskul
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                          Freemium
                         </span>
                       )}
-                      <span className="text-slate-400 font-mono text-[11px] bg-slate-50 border border-slate-200/60 px-1.5 py-0.5 rounded">
-                        /{item.slug}
-                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">/{org.slug}</span>
                     </div>
 
-                    {/* Owner & Member detail */}
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                      <span className="flex items-center gap-1 text-slate-700 font-medium">
-                        <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                        <span>{item.owner_name || 'Tanpa Owner'}</span>
-                      </span>
-                      {item.owner_email && (
-                        <span className="text-slate-400 flex items-center gap-1">
-                          <Mail className="w-3 h-3 text-slate-300" />
-                          <span>{item.owner_email}</span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
+                      {org.owner_name && (
+                        <span className="inline-flex items-center gap-1">
+                          <Crown className="w-3.5 h-3.5 text-amber-500" /> {org.owner_name}
                         </span>
                       )}
-                      <span className="text-slate-400 text-[11px]">
-                        • {item.members_count} Anggota
+                      {org.owner_email && <span className="text-slate-400">{org.owner_email}</span>}
+                    </div>
+
+                    {/* Live Quota Chips */}
+                    <div className="flex flex-wrap items-center gap-2 mt-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border ${
+                          memberHot
+                            ? 'bg-amber-50 border-amber-200 text-amber-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <Users className="w-3.5 h-3.5 text-[#0087FF]" />
+                        Member: {org.members_count} / {org.is_unlimited_override ? '∞' : org.member_limit}
+                      </span>
+
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border ${
+                          storageHot
+                            ? 'bg-rose-50 border-rose-200 text-rose-700'
+                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <HardDrive className="w-3.5 h-3.5 text-emerald-600" />
+                        Storage: {formatBytes(org.storage_used_bytes)} /{' '}
+                        {org.is_unlimited_override ? '∞' : formatBytes(org.storage_limit_bytes)}
+                        {org.storage_shared_from_parent && (
+                          <span className="text-[10px] font-semibold text-[#0087FF]">(Pool Induk)</span>
+                        )}
+                        {org.storage_shared_with_branches && (
+                          <span className="text-[10px] font-semibold text-emerald-700">(Pool Keluarga)</span>
+                        )}
+                      </span>
+
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border bg-slate-50 border-slate-200 text-slate-700">
+                        <Network className="w-3.5 h-3.5 text-[#0087FF]" aria-hidden="true" />
+                        {org.is_branch
+                          ? 'Fam Link: Cabang'
+                          : `Fam Link: ${org.fam_links_used} / ${org.is_unlimited_override ? '∞' : org.fam_links_limit}`}
+                      </span>
+
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border ${
+                          org.in_bio?.status === 'active'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            : org.in_bio?.status === 'grace_period'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        In-Bio:{' '}
+                        {org.is_unlimited_override
+                          ? 'Aktif (∞)'
+                          : org.in_bio?.status === 'active'
+                            ? `Aktif (${org.in_bio.daysLeft} hr)`
+                            : org.in_bio?.status === 'grace_period'
+                              ? `Tenggang (${org.in_bio.graceDaysLeft} hr)`
+                              : org.in_bio?.status === 'expired'
+                                ? 'Kedaluwarsa'
+                                : 'Nonaktif'}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Center / Right: Expiry Status Badge */}
-                <div className="flex flex-wrap items-center gap-3 sm:gap-4 shrink-0 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100 justify-between md:justify-end">
-                  {/* Status Indicator Pill */}
-                  <div className="text-left md:text-right">
-                    <div className="flex items-center md:justify-end gap-1.5 mb-1">
-                      {item.is_linked_family && item.family_code ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-blue-50 text-[#0087FF] border border-blue-200 shadow-2xs font-mono tracking-wide">
-                          <Users className="w-3.5 h-3.5 text-[#0087FF]" />
-                          <span>{item.family_code}</span>
-                        </span>
-                      ) : isExpSoon ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs">
-                          <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
-                          <span>Sisa {item.days_left} Hari Lagi</span>
-                        </span>
-                      ) : isExpired ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs">
-                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-                          <span>Kadaluwarsa ({Math.abs(item.days_left || 0)} hari lalu)</span>
-                        </span>
-                      ) : isActive ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Aktif (Sisa {item.days_left} Hari)</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                          <Sparkles className="w-3 h-3 text-slate-400" />
-                          <span>{item.status === 'no_owner' ? 'Tanpa Akun Owner' : 'Personal (Gratis)'}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-[11px] text-slate-400 font-medium flex items-center md:justify-end gap-2">
-                      {item.is_linked_family ? (
-                        <span className="font-semibold text-blue-600">
-                          Cabang Family · {item.parent_name ? `Induk: ${item.parent_name}` : 'Mengikuti Induk'}
-                          {item.expires_at && ` • s/d ${formatDate(item.expires_at)}`}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="font-semibold text-slate-600">{formatPlanName(item.plan_type)}</span>
-                          {item.expires_at ? (
-                            <span>• s/d {formatDate(item.expires_at)}</span>
-                          ) : (
-                            <span>• Aktif Selamanya</span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                    {item.purchased_by_member && (
-                      <div className="text-[10px] text-blue-600 font-medium md:text-right mt-0.5">
-                        Dibayar oleh {item.purchased_by_member.role}: {item.purchased_by_member.name || item.purchased_by_member.email}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => openExtendModal(item)}
-                      className="px-3 py-2 bg-[#0087FF] hover:bg-[#0077E6] text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer"
-                      title="Perpanjang atau Ubah Tanggal Kadaluwarsa"
-                    >
-                      <CalendarPlus className="w-3.5 h-3.5" />
-                      <span>Perpanjang</span>
-                    </button>
-
-                    <a
-                      href={`${
-                        typeof window !== 'undefined' && (window.location.hostname.includes('localhost') || window.location.hostname === '127.0.0.1')
-                          ? 'http://localhost:3000'
-                          : `https://${process.env.NEXT_PUBLIC_MAIN_DOMAIN || 'kitatur.rinzgroup.web.id'}`
-                      }/org/${item.slug}/${isSchool ? 'executive' : 'dashboard'}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Masuk Dasbor Organisasi (God Mode)"
-                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition flex items-center justify-center"
-                    >
-                      <ArrowRight className="w-4 h-4" />
-                    </a>
-                  </div>
+                {/* Actions */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => openEditModal(org)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0087FF] hover:bg-[#0077E6] text-white font-bold text-xs rounded-xl shadow-sm transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    Atur Kuota
+                  </button>
+                  <Link
+                    href={`/org/${org.slug}/dashboard`}
+                    target="_blank"
+                    className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
+                    title="Buka Dashboard Workspace"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
                 </div>
               </div>
             )
@@ -620,156 +436,140 @@ export default function AdminExpirationsPage() {
         </div>
       )}
 
-      {/* Modal Perpanjang / Atur Masa Aktif */}
-      {extendModal.isOpen && extendModal.org && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative animate-in zoom-in-95 duration-200">
-            <button
-              onClick={() => setExtendModal(prev => ({ ...prev, isOpen: false }))}
-              className="absolute right-5 top-5 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
-                <CalendarPlus className="w-6 h-6" />
-              </div>
+      {/* Adjust Quota Modal */}
+      {editModal.isOpen && editModal.org && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-edit-quota-title"
+          onClick={() => setEditModal((prev) => ({ ...prev, isOpen: false }))}
+        >
+          <form
+            onSubmit={handleSaveQuota}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-lg font-black text-slate-900">Perpanjang Masa Aktif</h3>
-                <p className="text-xs text-slate-500 font-medium">
-                  {extendModal.org.name} ({extendModal.org.owner_name || 'Tanpa Owner'})
-                </p>
+                <h2 id="admin-edit-quota-title" className="font-bold text-slate-900 text-lg">
+                  Atur Kuota Workspace
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">{editModal.org.name}</p>
               </div>
+              <button
+                type="button"
+                aria-label="Tutup dialog atur kuota"
+                onClick={() => setEditModal((prev) => ({ ...prev, isOpen: false }))}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
             </div>
 
-            <form onSubmit={handleSaveExtend} className="space-y-4">
-              {/* Info Status Saat Ini */}
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 text-xs text-slate-600 space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Paket Saat Ini:</span>
-                  <span className="font-bold text-slate-800">{formatPlanName(extendModal.org.plan_type)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Kadaluwarsa Saat Ini:</span>
-                  <span className="font-bold text-slate-800">
-                    {extendModal.org.expires_at ? formatDate(extendModal.org.expires_at) : 'Aktif Selamanya / Belum Terdaftar'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Pilih Paket Baru / Sama */}
+            <div className="space-y-3.5 text-xs">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Pilih Paket Layanan
+                <label className="block font-bold text-slate-700 mb-1">
+                  Ekstra Slot Member (di atas dasar 30 → total {30 + editModal.extraMembers})
                 </label>
-                <select
-                  value={extendModal.planType}
-                  onChange={(e) => setExtendModal(prev => ({ ...prev, planType: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
-                >
-                  <option value="plus">KitaAtur Plus (Komunitas / UKM)</option>
-                  <option value="school">KitaAtur School (Institusi / Sekolah)</option>
-                  <option value="plus_trial">Uji Coba Plus (Trial 7 Hari)</option>
-                  <option value="enterprise">KitaAtur Enterprise</option>
-                  <option value="personal">Personal (Free)</option>
-                </select>
+                <input
+                  type="number"
+                  min={0}
+                  step={10}
+                  value={editModal.extraMembers}
+                  onChange={(e) => setEditModal((p) => ({ ...p, extraMembers: Math.max(0, Number(e.target.value)) }))}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900"
+                />
               </div>
 
-              {/* Mode Pilihan: Cepat (+Hari) atau Tanggal Spesifik */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Durasi Tambahan
-                  </label>
-                  <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setExtendModal(prev => ({ ...prev, durationType: 'quick' }))}
-                      className={`px-2.5 py-1 rounded-md transition ${
-                        extendModal.durationType === 'quick' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500'
-                      }`}
-                    >
-                      Pilihan Cepat
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExtendModal(prev => ({ ...prev, durationType: 'custom' }))}
-                      className={`px-2.5 py-1 rounded-md transition ${
-                        extendModal.durationType === 'custom' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500'
-                      }`}
-                    >
-                      Tanggal Kalender
-                    </button>
-                  </div>
-                </div>
-
-                {extendModal.durationType === 'quick' ? (
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { label: '+7 Hari (Trial)', days: 7 },
-                      { label: '+14 Hari', days: 14 },
-                      { label: '+30 Hari (1 Bln)', days: 30 },
-                      { label: '+3 Bulan', days: 90 },
-                      { label: '+6 Bulan', days: 180 },
-                      { label: '+1 Tahun (12 Bln)', days: 365 },
-                    ].map((btn) => (
-                      <button
-                        key={btn.days}
-                        type="button"
-                        onClick={() => setExtendModal(prev => ({ ...prev, quickDays: btn.days }))}
-                        className={`p-2 rounded-xl text-xs font-bold transition border cursor-pointer ${
-                          extendModal.quickDays === btn.days
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                            : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/50'
-                        }`}
-                      >
-                        {btn.label}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
+              {!editModal.org.is_branch ? (
+                <>
                   <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Ekstra Storage MB (di atas dasar 50 MB → total {50 + editModal.extraStorageMb} MB)
+                    </label>
                     <input
-                      type="date"
-                      value={extendModal.customDate}
-                      onChange={(e) => setExtendModal(prev => ({ ...prev, customDate: e.target.value }))}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
+                      type="number"
+                      min={0}
+                      step={250}
+                      value={editModal.extraStorageMb}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, extraStorageMb: Math.max(0, Number(e.target.value)) }))
+                      }
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900"
                     />
-                    <p className="text-[11px] text-slate-400 mt-1">Pilih tanggal jatuh tempo kadaluwarsa yang diinginkan.</p>
                   </div>
-                )}
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Ekstra Slot Fam Link (di atas dasar 3 → total {3 + editModal.extraFamLinks} cabang)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={3}
+                      value={editModal.extraFamLinks}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, extraFamLinks: Math.max(0, Number(e.target.value)) }))
+                      }
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-slate-700">
+                  Workspace ini adalah cabang dari <strong>{editModal.org.parent_name}</strong>. Storage mengikuti pool Induk dan cabang tidak dapat menambah sub-cabang.
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Tambah Masa Aktif In-Bio Link (hari, 0 = tidak diubah)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={30}
+                  value={editModal.addInBioDays}
+                  onChange={(e) => setEditModal((p) => ({ ...p, addInBioDays: Math.max(0, Number(e.target.value)) }))}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900"
+                />
               </div>
 
-              {/* Tombol Simpan */}
-              <div className="flex items-center gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setExtendModal(prev => ({ ...prev, isOpen: false }))}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-sm transition"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={extendModal.submitting}
-                  className="flex-1 py-2.5 bg-[#0087FF] hover:bg-[#0077E6] text-white rounded-xl font-bold text-sm transition flex items-center justify-center gap-2 shadow-sm shadow-blue-500/20 active:scale-95 disabled:opacity-50 cursor-pointer"
-                >
-                  {extendModal.submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Menyimpan...</span>
-                    </>
-                  ) : (
-                    <span>Terapkan Perpanjangan</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
+              <label className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
+                <div>
+                  <span className="font-bold text-slate-800 block">Unlimited Override (Sekolah / Khusus)</span>
+                  <span className="text-[11px] text-slate-500">Bebaskan seluruh batas kuota & aktifkan In-Bio permanen</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={editModal.isUnlimited}
+                  onChange={(e) => setEditModal((p) => ({ ...p, isUnlimited: e.target.checked }))}
+                  className="w-5 h-5 accent-[#0087FF]"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditModal((prev) => ({ ...prev, isOpen: false }))}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={editModal.submitting}
+                className="flex-1 py-2.5 bg-[#0087FF] hover:bg-[#0077E6] disabled:opacity-60 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5"
+              >
+                {editModal.submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                Simpan Kuota
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
   )
 }
-

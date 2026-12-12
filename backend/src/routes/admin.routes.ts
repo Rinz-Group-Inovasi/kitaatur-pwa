@@ -18,7 +18,8 @@ import {
   unlinkOrgFromSchoolAdmin,
   createSchoolOrgAdmin,
   getPublicAppInfo,
-  updateSystemAppInfo
+  updateSystemAppInfo,
+  adjustWorkspaceQuotaAdmin
 } from '../controllers/admin.controller'
 import {
   getAllVouchersAdmin,
@@ -58,9 +59,10 @@ router.get('/expirations', getOrgExpirationsAdmin)
 router.post('/orgs/create-school', createSchoolOrgAdmin)
 router.delete('/orgs/:id', forceDeleteOrg)
 
-// Subs
+// Subs & Quotas
 router.post('/subscriptions/grant', grantSubscription)
 router.post('/subscriptions/set-expiration', setOrgExpirationAdmin)
+router.post('/quotas/adjust', adjustWorkspaceQuotaAdmin)
 
 // Settings (Maintenance mode etc)
 router.get('/settings', getSystemSettings)

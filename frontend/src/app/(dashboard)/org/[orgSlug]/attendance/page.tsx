@@ -205,9 +205,9 @@ export default function AttendanceDashboardPage() {
           </Link>
           <h1 className="text-3xl font-extrabold text-slate-900 flex items-center gap-2">
             <Clock size={32} weight="duotone" className="text-[#0087FF]" />
-            Modul Presensi
+            Presensi & Kehadiran
           </h1>
-          <p className="text-slate-500 font-medium text-sm mt-1">Kelola dan pantau kehadiran serta notulensi.</p>
+          <p className="text-slate-500 font-medium text-sm mt-1">Scan absen, pantau kehadiran, sampai catat notulensi di satu tempat.</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -339,12 +339,12 @@ export default function AttendanceDashboardPage() {
 
             {/* Title & Copy */}
             <h3 className="text-slate-900 font-black text-lg md:text-xl mb-1.5 z-10 tracking-tight">
-              Belum Ada Agenda Presensi
+              Belum Ada Sesi Presensi Nih
             </h3>
             <p className="text-slate-500 font-medium text-xs md:text-sm max-w-md mx-auto leading-relaxed z-10">
               {isEditor 
-                ? 'Tidak ada sesi berjalan atau terjadwal. Buka sesi presensi baru sekarang agar anggota dapat melakukan check-in kehadiran.'
-                : 'Tidak ada agenda atau sesi presensi mendatang untuk saat ini. Anda akan mendapatkan notifikasi begitu sesi dibuka oleh pengurus.'}
+                ? 'Lagi kosong nih, belum ada sesi yang jalan atau terjadwal. Yuk buka sesi baru biar anggota bisa langsung absen.'
+                : 'Belum ada jadwal presensi buat sekarang. Santai aja, kamu bakal dapet notif begitu pengurus buka sesi.'}
             </p>
 
             {/* Action CTA for Ketua / Wakil Ketua / Sekretaris */}
