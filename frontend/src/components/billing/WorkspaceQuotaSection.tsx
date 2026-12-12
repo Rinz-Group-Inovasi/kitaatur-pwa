@@ -328,75 +328,124 @@ export function WorkspaceQuotaSection({
         )
       })()}
 
-      {/* Warning banner bila Fam Link penuh */}
-      {!quota.isUnlimitedOverride && !quota.famLinks.isBranchBlocked && quota.famLinks.used >= quota.famLinks.limit && (
-        <div className="p-4 rounded-2xl border bg-amber-50 border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center gap-3 text-xs">
+      {/* Warning banner bila Fam Link penuh / kelebihan */}
+      {!quota.isUnlimitedOverride && !quota.famLinks.isBranchBlocked && quota.famLinks.used >= quota.famLinks.limit && (() => {
+        const excessFam = Math.max(0, quota.famLinks.used - quota.famLinks.limit)
+        const suggestedFamPacks = Math.max(1, Math.ceil(excessFam / 3))
+        const isOverFam = excessFam > 0
+        return (
+          <div
+            className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center gap-3 text-xs ${
+              isOverFam
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="flex items-start gap-3 flex-1">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-bold">
+                  {isOverFam
+                    ? `Slot Fam Link Kelebihan ${excessFam} Cabang (${quota.famLinks.used} / ${quota.famLinks.limit})`
+                    : `Slot Fam Link Udah Penuh (${quota.famLinks.used} / ${quota.famLinks.limit})`}
+                </p>
+                <p className="mt-0.5 opacity-90 leading-relaxed">
+                  {isOverFam
+                    ? `Ada ${excessFam} cabang yang melebihi batas. Tambah ${suggestedFamPacks}x Ekstra Fam Link (+${suggestedFamPacks * 3} slot) biar semua cabang tercatat rapi dan bisa nambah cabang baru.`
+                    : 'Tambah slot Ekstra Fam Link (+3 cabang) kalau mau sambungin organisasi cabang baru.'}
+                </p>
+              </div>
+            </div>
+            {canPurchase && (
+              <button
+                type="button"
+                onClick={() => openBuyModal('extra_fam_link', suggestedFamPacks)}
+                className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shrink-0"
+              >
+                {isOverFam ? `Tambah +${suggestedFamPacks * 3} Cabang` : 'Tambah +3 Cabang'}
+              </button>
+            )}
+          </div>
+        )
+      })()}
+
+      {/* Warning banner bila storage >= 80%, penuh, atau kelebihan batas */}
+      {!quota.isUnlimitedOverride && !quota.storage.isUnlimitedOverride && (quota.storage.warningLevel !== 'ok' || quota.storage.usedBytes >= quota.storage.limitBytes) && (() => {
+        const excessBytes = Math.max(0, quota.storage.usedBytes - quota.storage.limitBytes)
+        const packBytes = 250 * 1024 * 1024
+        const suggestedStoragePacks = Math.max(1, Math.ceil(excessBytes / packBytes))
+        const isOverStorage = excessBytes > 0
+        const isFullStorage = !isOverStorage && quota.storage.usedBytes >= quota.storage.limitBytes
+        return (
+          <div
+            className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center gap-3 text-xs ${
+              isOverStorage || isFullStorage || quota.storage.warningLevel === 'critical'
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="flex items-start gap-3 flex-1">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-bold">
+                  {isOverStorage
+                    ? `Penyimpanan Kelebihan ${formatBytes(excessBytes)} (${formatBytes(quota.storage.usedBytes)} / ${formatBytes(quota.storage.limitBytes)})`
+                    : isFullStorage
+                      ? `Penyimpanan Udah Penuh (${formatBytes(quota.storage.usedBytes)} / ${formatBytes(quota.storage.limitBytes)})`
+                      : `Penyimpanan Hampir Penuh (${quota.storage.percentUsed}% • ${formatBytes(quota.storage.usedBytes)} / ${formatBytes(quota.storage.limitBytes)})`}
+                </p>
+                <p className="mt-0.5 opacity-90 leading-relaxed">
+                  {isOverStorage
+                    ? quota.storage.isSharedFromParent
+                      ? `Pemakaian keluarga udah melebihi kuota induk. Pengurus induk perlu nambah ${suggestedStoragePacks}x Ekstra Penyimpanan (+${suggestedStoragePacks * 250} MB).`
+                      : `Tambah ${suggestedStoragePacks}x Ekstra Penyimpanan (+${suggestedStoragePacks * 250} MB) biar unggah gambar serta pencatatan presensi & kas baru bisa jalan lagi.`
+                    : isFullStorage
+                      ? 'Unggah gambar, presensi, dan catatan kas baru bakal tertahan sampai kapasitas penyimpanan ditambah.'
+                      : 'Bila mencapai 100%, unggah gambar serta pencatatan presensi & keuangan baru akan tertahan sementara.'}
+                </p>
+              </div>
+            </div>
+            {canPurchase && !quota.storage.isSharedFromParent && (
+              <button
+                type="button"
+                onClick={() => openBuyModal('extra_storage', suggestedStoragePacks)}
+                className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shrink-0"
+              >
+                Tambah +{suggestedStoragePacks * 250} MB
+              </button>
+            )}
+          </div>
+        )
+      })()}
+
+      {(quota.inBio.status === 'grace_period' || quota.inBio.status === 'expired') && (
+        <div
+          className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center gap-3 text-xs ${
+            quota.inBio.status === 'expired'
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
           <div className="flex items-start gap-3 flex-1">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
               <p className="font-bold">
-                Slot Fam Link Udah Penuh ({quota.famLinks.used} / {quota.famLinks.limit})
+                {quota.inBio.status === 'expired'
+                  ? 'In-Bio Link Udah Kedaluwarsa'
+                  : `In-Bio Link dalam Masa Tenggang (${quota.inBio.graceDaysLeft} hari tersisa)`}
               </p>
               <p className="mt-0.5 opacity-90">
-                Tambah slot Ekstra Fam Link (+3 cabang) kalau mau sambungin organisasi cabang baru.
+                {quota.inBio.status === 'expired'
+                  ? 'Halaman publik In-Bio lagi disembunyiin (data link kamu tetap aman). Perpanjang Rp 10.000/bulan biar aktif lagi.'
+                  : 'Halaman publik masih bisa diakses selama masa tenggang. Perpanjang Rp 10.000/bulan biar gak nonaktif.'}
               </p>
             </div>
           </div>
           {canPurchase && (
             <button
               type="button"
-              onClick={() => openBuyModal('extra_fam_link')}
-              className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shrink-0"
-            >
-              Tambah +3 Cabang
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Warning banner bila storage >= 80% atau In-Bio grace period */}
-      {quota.storage.warningLevel !== 'ok' && (
-        <div
-          className={`p-4 rounded-2xl border flex items-start gap-3 text-xs ${
-            quota.storage.warningLevel === 'critical'
-              ? 'bg-rose-50 border-rose-200 text-rose-800'
-              : 'bg-amber-50 border-amber-200 text-amber-800'
-          }`}
-        >
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="font-bold">
-              Penyimpanan workspace telah mencapai {quota.storage.percentUsed}% ({formatBytes(quota.storage.usedBytes)} / {formatBytes(quota.storage.limitBytes)}).
-            </p>
-            <p className="mt-0.5 opacity-90">
-              Bila mencapai 100%, unggah gambar serta pencatatan presensi & keuangan baru akan tertahan sementara.
-            </p>
-          </div>
-          {canPurchase && !quota.storage.isSharedFromParent && (
-            <button
-              type="button"
-              onClick={() => openBuyModal('extra_storage')}
-              className="min-h-[40px] px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-xl shrink-0"
-            >
-              +250 MB
-            </button>
-          )}
-        </div>
-      )}
-
-      {quota.inBio.status === 'grace_period' && (
-        <div className="p-4 rounded-2xl border bg-amber-50 border-amber-200 text-amber-900 flex items-start gap-3 text-xs">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-          <div className="flex-1">
-            <p className="font-bold">In-Bio Link dalam Masa Tenggang ({quota.inBio.graceDaysLeft} hari tersisa)</p>
-            <p className="mt-0.5">
-              Halaman publik masih dapat diakses selama masa tenggang. Perpanjang Rp 10.000/bulan agar tidak dinonaktifkan.
-            </p>
-          </div>
-          {canPurchase && (
-            <button
               onClick={() => openBuyModal('in_bio_monthly')}
-              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shrink-0"
+              className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shrink-0"
             >
               Perpanjang
             </button>
