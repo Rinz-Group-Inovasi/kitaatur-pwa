@@ -72,6 +72,7 @@ router.put('/system-app-info', updateSystemAppInfo)
 // Announcements management
 router.get('/announcements', getAnnouncementsAdmin)
 router.post('/announcements', createAnnouncement)
+router.delete('/announcements/:id', deleteAnnouncement)
 // School Ekosistem & Ekskul Pairing
 router.get('/schools/:schoolId/links', getSchoolLinkedOrgsAdmin)
 router.post('/schools/:schoolId/links', linkOrgsToSchoolAdmin)
