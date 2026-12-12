@@ -47,6 +47,12 @@ export default function OrgTransactionForm({ orgSlug, onSuccess }: OrgTransactio
       return
     }
 
+    if (!receiptUrl) {
+      setError('Bukti transaksi atau kwitansi wajib diunggah ya.')
+      setLoading(false)
+      return
+    }
+
     try {
       await api.post(`/org-financial/${orgSlug}`, {
         amount: parseFloat(amount),
@@ -195,13 +201,14 @@ export default function OrgTransactionForm({ orgSlug, onSuccess }: OrgTransactio
 
         <div data-tour="tour-tx-receipt">
           <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-2">
-            Bukti Transaksi (Opsional)
+            Bukti Transaksi / Kwitansi <span className="text-rose-500">* (Wajib)</span>
           </label>
           {receiptUrl ? (
             <div className="relative inline-block mt-2">
               <img src={receiptUrl} alt="Bukti Transaksi" className="h-24 w-auto rounded-xl border border-slate-200 object-cover shadow-sm" />
               <button
                 type="button"
+                aria-label="Hapus bukti transaksi"
                 onClick={() => setReceiptUrl(null)}
                 className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1 shadow-md hover:bg-rose-600 transition"
               >
@@ -210,8 +217,10 @@ export default function OrgTransactionForm({ orgSlug, onSuccess }: OrgTransactio
             </div>
           ) : (
             <CustomUpload 
-              onUpload={(url) => setReceiptUrl(url)}
-              label="Unggah Bukti Transaksi"
+              orgSlug={orgSlug}
+              module="financial"
+              onUpload={(url) => { setReceiptUrl(url); setError(null) }}
+              label="Unggah Kwitansi / Bukti Transaksi (Wajib)"
             />
           )}
         </div>

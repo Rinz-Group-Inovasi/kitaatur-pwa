@@ -189,6 +189,12 @@ export async function createOrgFinancialRecord(req: any, res: Response) {
     return res.status(400).json({ error: 'Tipe transaksi tidak valid' })
   }
 
+  if (!receipt_url || typeof receipt_url !== 'string' || !receipt_url.trim()) {
+    return res.status(400).json({
+      error: 'Bukti transaksi atau kwitansi wajib diunggah untuk setiap pencatatan pemasukan maupun pengeluaran.'
+    })
+  }
+
   try {
     await assertAndTrackDataWrite(
       orgMemberContext.organizationId,

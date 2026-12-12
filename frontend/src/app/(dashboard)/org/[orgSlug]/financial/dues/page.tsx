@@ -24,6 +24,7 @@ import {
 } from '@phosphor-icons/react'
 import { SpotlightTour, type TourStep } from '@/components/ui/SpotlightTour'
 import { DuesQrisPayModal } from '@/components/financial/DuesQrisPayModal'
+import { CustomUpload } from '@/components/ui/CustomUpload'
 
 interface Member {
   id: string
@@ -93,6 +94,7 @@ export default function OrgDuesCollectionPage() {
   const [activeModalTab, setActiveModalTab] = useState<'bayar' | 'rincian'>('rincian')
   const [showQrisModal, setShowQrisModal] = useState(false)
   const [kasQrisEnabled, setKasQrisEnabled] = useState<boolean>(false)
+  const [manualReceiptUrl, setManualReceiptUrl] = useState<string | null>(null)
 
   // Spotlight Walkthrough Tour
   const [showTour, setShowTour] = useState(false)
@@ -276,6 +278,10 @@ export default function OrgDuesCollectionPage() {
       toast.error('Masukkan nominal yang valid!')
       return
     }
+    if (!manualReceiptUrl) {
+      toast.error('Unggah bukti / kwitansi pembayaran dulu ya.')
+      return
+    }
 
     setProcessing(selectedMember.id)
     try {
@@ -284,7 +290,8 @@ export default function OrgDuesCollectionPage() {
         type: 'income',
         category: 'Uang Kas',
         description: `Pembayaran Uang Kas ${month} - ${selectedMember.profile.full_name}`,
-        member_profile_id: selectedMember.profile.id
+        member_profile_id: selectedMember.profile.id,
+        receipt_url: manualReceiptUrl
       })
 
       const newRecord = res.data
@@ -298,6 +305,7 @@ export default function OrgDuesCollectionPage() {
       // Close modal
       setSelectedMember(null)
       setAmountStr('')
+      setManualReceiptUrl(null)
       
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Gagal memproses pembayaran')
@@ -1024,9 +1032,39 @@ export default function OrgDuesCollectionPage() {
                     </div>
                   </div>
 
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                      Bukti / Kwitansi Pembayaran <span className="text-rose-500">* (Wajib)</span>
+                    </label>
+                    {manualReceiptUrl ? (
+                      <div className="relative inline-block">
+                        <img
+                          src={manualReceiptUrl}
+                          alt="Bukti Pembayaran Kas"
+                          className="h-20 w-auto rounded-xl border border-slate-200 object-cover"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Hapus bukti pembayaran"
+                          onClick={() => setManualReceiptUrl(null)}
+                          className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1 shadow-md hover:bg-rose-600 transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <CustomUpload
+                        orgSlug={orgSlug}
+                        module="financial"
+                        onUpload={(url) => setManualReceiptUrl(url)}
+                        label="Unggah Bukti / Kwitansi (Wajib)"
+                      />
+                    )}
+                  </div>
+
                   <button
                     onClick={handleProcessPayment}
-                    disabled={processing !== null || parseNumberFromDots(amountStr) <= 0}
+                    disabled={processing !== null || parseNumberFromDots(amountStr) <= 0 || !manualReceiptUrl}
                     className="w-full flex items-center justify-center gap-2 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg rounded-xl shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {processing ? 'Memproses...' : 'Simpan Pembayaran'}
