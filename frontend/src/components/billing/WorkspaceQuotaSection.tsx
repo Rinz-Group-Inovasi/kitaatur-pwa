@@ -170,9 +170,9 @@ export function WorkspaceQuotaSection({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selectedAddon])
 
-  const openBuyModal = (addon: AddonType) => {
+  const openBuyModal = (addon: AddonType, initialQty = 1) => {
     setSelectedAddon(addon)
-    setQuantity(1)
+    setQuantity(Math.max(1, initialQty))
     setVoucherInput('')
     setAppliedVoucher(null)
   }
@@ -286,6 +286,73 @@ export function WorkspaceQuotaSection({
           </p>
         </div>
       </div>
+
+      {/* Warning banner bila member penuh / melebihi batas */}
+      {!quota.isUnlimitedOverride && quota.members.used >= quota.members.limit && (() => {
+        const excess = Math.max(0, quota.members.used - quota.members.limit)
+        const suggestedPacks = Math.max(1, Math.ceil(excess / 10))
+        const isOver = excess > 0
+        return (
+          <div
+            className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center gap-3 text-xs ${
+              isOver
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="flex items-start gap-3 flex-1">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-bold">
+                  {isOver
+                    ? `Kuota Anggota Kelebihan ${excess} Orang (${quota.members.used} / ${quota.members.limit})`
+                    : `Slot Anggota Udah Penuh (${quota.members.used} / ${quota.members.limit})`}
+                </p>
+                <p className="mt-0.5 opacity-90 leading-relaxed">
+                  {isOver
+                    ? `Ada ${excess} anggota yang kelebihan kuota. Tambah ${suggestedPacks}x Ekstra Member (+${suggestedPacks * 10} slot) biar semua anggota aman tercatat dan anggota baru bisa gabung lagi.`
+                    : 'Anggota baru belum bisa gabung atau diundang sebelum kamu nambah slot Ekstra Member (+10 slot).'}
+                </p>
+              </div>
+            </div>
+            {canPurchase && (
+              <button
+                type="button"
+                onClick={() => openBuyModal('extra_member', suggestedPacks)}
+                className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shrink-0"
+              >
+                {isOver ? `Tambah +${suggestedPacks * 10} Slot` : 'Tambah +10 Slot'}
+              </button>
+            )}
+          </div>
+        )
+      })()}
+
+      {/* Warning banner bila Fam Link penuh */}
+      {!quota.isUnlimitedOverride && !quota.famLinks.isBranchBlocked && quota.famLinks.used >= quota.famLinks.limit && (
+        <div className="p-4 rounded-2xl border bg-amber-50 border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center gap-3 text-xs">
+          <div className="flex items-start gap-3 flex-1">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="font-bold">
+                Slot Fam Link Udah Penuh ({quota.famLinks.used} / {quota.famLinks.limit})
+              </p>
+              <p className="mt-0.5 opacity-90">
+                Tambah slot Ekstra Fam Link (+3 cabang) kalau mau sambungin organisasi cabang baru.
+              </p>
+            </div>
+          </div>
+          {canPurchase && (
+            <button
+              type="button"
+              onClick={() => openBuyModal('extra_fam_link')}
+              className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shrink-0"
+            >
+              Tambah +3 Cabang
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Warning banner bila storage >= 80% atau In-Bio grace period */}
       {quota.storage.warningLevel !== 'ok' && (
